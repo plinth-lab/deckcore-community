@@ -76,4 +76,4 @@ if (PHP_SAPI === 'cli') {
 
 $request = RequestContext::fromGlobals();
 $response = $starter->handle($request);
-$response->send();
+$response->sendSapi();
