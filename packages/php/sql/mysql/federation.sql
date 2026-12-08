@@ -1,0 +1,20 @@
+CREATE TABLE IF NOT EXISTS `flowdesk_federation_node` (
+    `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    `node_key` VARCHAR(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
+    `node_name` VARCHAR(120) NOT NULL DEFAULT '',
+    `base_url` VARCHAR(255) NOT NULL,
+    `shared_secret` VARCHAR(255) NOT NULL DEFAULT '',
+    `catalog_hash` VARCHAR(64) NOT NULL DEFAULT '',
+    `catalog_json` MEDIUMTEXT NULL,
+    `status` TINYINT(1) NOT NULL DEFAULT 1,
+    `health_status` VARCHAR(24) NOT NULL DEFAULT 'unknown',
+    `last_heartbeat_at` DATETIME NULL,
+    `revision` INT NOT NULL DEFAULT 1,
+    `updated_by` VARCHAR(120) NOT NULL DEFAULT '',
+    `crtime` DATETIME NULL,
+    `uptime` DATETIME NULL,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uk_fd_fed_node` (`node_key`),
+    KEY `idx_fd_fed_status` (`status`),
+    KEY `idx_fd_fed_health` (`health_status`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

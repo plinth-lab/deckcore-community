@@ -1,0 +1,86 @@
+{
+  "name": "plinth-lab/deckcore-community",
+  "description": "Plinth DeckCore Community Edition (MIT) — Zero-frontend-code PHP 7.2~8.5 + Vue 3 schema-driven admin & reporting kernel",
+  "type": "library",
+  "license": "MIT",
+  "repositories": [
+    {
+      "type": "composer",
+      "url": "https://repo.packagist.org"
+    }
+  ],
+  "require": {
+    "php": ">=7.2",
+    "ext-json": "*",
+    "ext-pdo": "*"
+  },
+  "suggest": {
+    "topthink/framework": "Required when mounting DeckCore inside a ThinkPHP 5.0 or ThinkPHP 8.x host application",
+    "laravel/framework": "Required when mounting DeckCore inside a Laravel 10/11/12 host application",
+    "psr/http-message": "Required when using PsrHttpAdapter with PSR-7 stacks (Slim, Symfony, Mezzio)",
+    "psr/http-factory": "Required when using PsrHttpAdapter::toPsrResponse() with a PSR-17 response factory",
+    "ext-curl": "OIDC/Feishu/OpenAI-compatible LLM HTTP transport",
+    "ext-openssl": "RS256 OIDC ID-token verification"
+  },
+  "autoload": {
+    "psr-4": {
+      "Plinth\\DeckCore\\": "src/"
+    },
+    "exclude-from-classmap": [
+      "src/Demo/",
+      "src/Examples/"
+    ]
+  },
+  "config": {
+    "platform": {
+      "php": "7.2.34"
+    }
+  },
+  "extra": {
+    "flowdesk": {
+      "releaseVersion": "1.0.0",
+      "schemaVersion": "flowdesk.page.v1",
+      "assetContractVersion": 1,
+      "supportedPhp": ">=7.2 <=8.5",
+      "supportedFrameworks": [
+        "thinkphp5",
+        "thinkphp8",
+        "laravel",
+        "psr7",
+        "sapi"
+      ],
+      "migrations": [
+        "001_auth_users",
+        "002_access_rbac",
+        "003_foundation",
+        "004_module_runtime",
+        "005_audit_log",
+        "006_federation",
+        "007_bi_analytics",
+        "008_tenant_isolation"
+      ],
+      "modules": [
+        "auth",
+        "access",
+        "audit",
+        "starter"
+      ]
+    }
+  },
+  "archive": {
+    "exclude": [
+      "/src/Demo",
+      "/src/Examples",
+      "/.github",
+      "/.DS_Store",
+      "*.log"
+    ]
+  },
+  "bin": [
+    "bin/deckcore"
+  ],
+  "scripts": {
+    "ci:lint": "php -r 'foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator(\"src\")) as $f) { if ($f->getExtension() === \"php\") { exec(PHP_BINARY . \" -l \" . escapeshellarg($f->getPathname()), $o, $c); if ($c !== 0) exit($c); } } echo \"PHP lint OK\\n\";'"
+  },
+  "homepage": "https://plinth-lab.com/"
+}

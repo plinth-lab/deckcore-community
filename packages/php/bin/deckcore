@@ -1,0 +1,205 @@
+#!/usr/bin/env php
+<?php
+
+/**
+ * Standalone DeckCore installer CLI; works from Composer bin proxies or a source checkout.
+ * Secrets may be supplied through DECKCORE_* (or legacy FLOWDESK_*) environment variables.
+ */
+
+use Plinth\DeckCore\Core\Database\PdoConnection;
+use Plinth\DeckCore\Core\Host\DeckCoreInstaller;
+
+$packageRoot = dirname(__DIR__);
+// Composer proxies expose the consuming application's autoloader through this variable.
+$autoload = isset($GLOBALS['_composer_autoload_path']) ? $GLOBALS['_composer_autoload_path'] : '';
+foreach ([$autoload, $packageRoot . '/vendor/autoload.php', dirname($packageRoot, 2) . '/autoload.php'] as $candidate) {
+    if ($candidate !== '' && is_file($candidate)) {
+        require_once $candidate;
+        break;
+    }
+}
+if (!class_exists(DeckCoreInstaller::class)) {
+    spl_autoload_register(function ($class) use ($packageRoot) {
+        $prefix = 'Plinth\\DeckCore\\';
+        if (strpos($class, $prefix) === 0) {
+            $path = $packageRoot . '/src/' . str_replace('\\', '/', substr($class, strlen($prefix))) . '.php';
+            if (is_file($path)) {
+                require_once $path;
+            }
+        }
+    });
+}
+
+/**
+ * Read a DECKCORE_* environment variable with silent fallback to legacy FLOWDESK_* name.
+ *
+ * @param string $suffix Uppercase suffix such as 'DSN', 'USER', 'PASS', 'ADMIN_PASS', 'TABLE_PREFIX'.
+ * @return string|null
+ */
+function deckCoreEnv($suffix)
+{
+    $primary = getenv('DECKCORE_' . $suffix);
+    if ($primary !== false && $primary !== '') {
+        return $primary;
+    }
+    $legacy = getenv('FLOWDESK_' . $suffix);
+    if ($legacy !== false && $legacy !== '') {
+        return $legacy;
+    }
+    return null;
+}
+
+/**
+ * Parse strict long options after the subcommand; reject silent spelling mistakes.
+ *
+ * @param array $arguments Remaining CLI arguments.
+ * @return array Parsed values and flags.
+ */
+function flowDeskOptions(array $arguments): array
+{
+    $values = [
+        'dsn', 'user', 'pass', 'assets-src', 'assets-dest', 'admin-user', 'admin-pass', 'node-key', 'config',
+        'expected-version', 'checksums', 'table-prefix',
+    ];
+    $flags = ['dry-run', 'overwrite', 'repair-existing', 'help'];
+    $options = [];
+    while ($arguments !== []) {
+        $argument = array_shift($arguments);
+        $parts = explode('=', $argument, 2);
+        $name = substr($parts[0], 2);
+        if (substr($parts[0], 0, 2) !== '--' || !in_array($name, array_merge($values, $flags), true)) {
+            throw new InvalidArgumentException('Unknown option: ' . $parts[0]);
+        }
+        if (isset($options[$name])) {
+            throw new InvalidArgumentException('Duplicate option: --' . $name);
+        }
+        if (in_array($name, $flags, true)) {
+            if (count($parts) !== 1) {
+                throw new InvalidArgumentException('Flag takes no value: --' . $name);
+            }
+            $options[$name] = true;
+            continue;
+        }
+        $value = $parts[1] ?? array_shift($arguments);
+        if ($value === null || strpos($value, '--') === 0) {
+            throw new InvalidArgumentException('Missing value for --' . $name);
+        }
+        $options[$name] = $value;
+    }
+    return $options;
+}
+
+try {
+    $command = $argv[1] ?? 'help';
+    $options = flowDeskOptions(array_slice($argv, 2));
+    if ($command === 'help' || $command === '--help' || isset($options['help'])) {
+        echo "DeckCore: install | migrate | bootstrap-admin | publish-assets | doctor\n";
+        echo "Options: --dsn --user --pass --table-prefix --assets-src --assets-dest --admin-user --admin-pass\n";
+        echo "         --node-key --config --dry-run --overwrite --repair-existing\n";
+        echo "Assets: --expected-version <version> --checksums <sha256-map.json>\n";
+        echo "Env: DECKCORE_DSN / DECKCORE_USER / DECKCORE_PASS / DECKCORE_ADMIN_PASS / DECKCORE_TABLE_PREFIX\n";
+        echo "     (legacy FLOWDESK_* environment variables remain supported as fallback)\n";
+        echo "--config is a trusted PHP file returning ['loginPolicy'=>[], 'providers'=>[]] for doctor.\n";
+        exit(0);
+    }
+    if (!in_array($command, ['install', 'migrate', 'bootstrap-admin', 'publish-assets', 'doctor'], true)) {
+        throw new InvalidArgumentException('Unknown command: ' . $command);
+    }
+    if (isset($options['dry-run']) && $command !== 'migrate') {
+        throw new InvalidArgumentException('--dry-run is supported only by migrate (install also publishes assets).');
+    }
+    $assetOptions = [];
+    if (isset($options['expected-version'])) {
+        $assetOptions['expectedVersion'] = $options['expected-version'];
+    }
+    if (isset($options['checksums'])) {
+        if (!is_file($options['checksums']) || !is_readable($options['checksums'])) {
+            throw new InvalidArgumentException('--checksums requires a readable JSON file.');
+        }
+        $pins = json_decode(file_get_contents($options['checksums']), true);
+        if (!is_array($pins) || json_last_error() !== JSON_ERROR_NONE) {
+            throw new InvalidArgumentException('--checksums must contain a JSON path-to-SHA-256 map.');
+        }
+        $assetOptions['checksums'] = $pins;
+    }
+    $installer = new DeckCoreInstaller();
+    $db = null;
+    $tablePrefixOptions = [];
+    if (array_key_exists('table-prefix', $options)) {
+        $tablePrefixOptions['tablePrefix'] = $options['table-prefix'];
+    } elseif (deckCoreEnv('TABLE_PREFIX') !== null) {
+        $tablePrefixOptions['tablePrefix'] = deckCoreEnv('TABLE_PREFIX');
+    }
+    if ($command !== 'publish-assets') {
+        $dsn = $options['dsn'] ?? (deckCoreEnv('DSN') ?? '');
+        if ($dsn === '') {
+            throw new InvalidArgumentException(
+                'Provide --dsn or DECKCORE_DSN (e.g. sqlite:/absolute/path/app.sqlite).'
+            );
+        }
+        $db = PdoConnection::fromDsn(
+            $dsn,
+            $options['user'] ?? (deckCoreEnv('USER') ?? ''),
+            $options['pass'] ?? (deckCoreEnv('PASS') ?? '')
+        );
+    }
+    $destination = $options['assets-dest'] ?? (getcwd() . '/public/static/deckcore');
+    $steps = $command === 'install'
+        ? ['migrate', 'publish-assets', 'bootstrap-admin', 'doctor'] : [$command];
+    $results = [];
+    foreach ($steps as $step) {
+        if ($step === 'migrate') {
+            $result = $installer->migrate($db, isset($options['dry-run']), $tablePrefixOptions);
+        } elseif ($step === 'bootstrap-admin') {
+            $result = $installer->bootstrapAdmin(
+                $db,
+                $options['admin-user'] ?? 'admin',
+                $options['admin-pass'] ?? (deckCoreEnv('ADMIN_PASS') ?? ''),
+                array_merge($tablePrefixOptions, [
+                    'nodeKey' => $options['node-key'] ?? 'default',
+                    'repairExisting' => isset($options['repair-existing']),
+                ])
+            );
+        } elseif ($step === 'publish-assets') {
+            $result = $installer->publishAssets(
+                $options['assets-src'] ?? '',
+                $destination,
+                isset($options['overwrite']),
+                $assetOptions
+            );
+        } else {
+            $checks = [];
+            if (isset($options['config'])) {
+                $checks = require $options['config'];
+                if (!is_array($checks)) {
+                    throw new InvalidArgumentException('--config must return an array.');
+                }
+            }
+            $checks['db'] = $db;
+            $checks['assetsDir'] = $destination;
+            $checks['assetOptions'] = array_replace($checks['assetOptions'] ?? [], $assetOptions);
+            if (array_key_exists('tablePrefix', $tablePrefixOptions)) {
+                $checks['tablePrefix'] = $tablePrefixOptions['tablePrefix'];
+            }
+            $result = $installer->doctor($checks);
+        }
+        $results[$step] = $result;
+        if (!$result['ok']) {
+            echo json_encode(['ok' => false, 'steps' => $results], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n";
+            exit(1);
+        }
+    }
+    echo json_encode(['ok' => true, 'steps' => $results], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n";
+} catch (Throwable $error) {
+    // Do not print trace/arguments: PDO errors and admin credentials may contain secrets.
+    $message = $error->getMessage();
+    foreach (['pass', 'admin-pass'] as $key) {
+        $suffix = strtoupper(str_replace('-', '_', $key));
+        $secret = $options[$key] ?? (deckCoreEnv($suffix) ?? '');
+        if ($secret !== '') {
+            $message = str_replace($secret, '[redacted]', $message);
+        }
+    }
+    fwrite(STDERR, json_encode(['ok' => false, 'error' => $message], JSON_UNESCAPED_SLASHES) . "\n");
+    exit(1);
+}

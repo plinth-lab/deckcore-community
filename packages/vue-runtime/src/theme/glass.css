@@ -1,0 +1,108 @@
+/*
+ * DeckCore Interactive Visual FX Layer (Dynamic Background card framing & Specular Border Beam).
+ */
+
+/* Stop effects at nested theme boundaries so an enabled parent cannot decorate a disabled child. */
+@scope (:root, [data-fd-theme-mode], [data-fd-border-beam]) to ([data-fd-theme-mode], [data-fd-border-beam]) {
+  /* Table & Search Card Framing when Dynamic Background or Border Beam is active */
+  :scope:is(
+    [data-fd-bg-fx="aurora"],
+    [data-fd-bg-fx="mesh-grid"],
+    [data-fd-bg-fx="starfield"],
+    [data-fd-border-beam="on"],
+    [data-fd-border-beam="true"]
+  ) .fd-schema-page {
+    padding: 8px;
+    gap: 8px;
+  }
+
+  :scope:is(
+    [data-fd-bg-fx="aurora"],
+    [data-fd-bg-fx="mesh-grid"],
+    [data-fd-bg-fx="starfield"],
+    [data-fd-border-beam="on"],
+    [data-fd-border-beam="true"]
+  ) .fd-search-panel {
+    border: 1px solid var(--fd-border-subtle);
+    border-radius: var(--fd-radius-lg, 10px);
+  }
+
+  :scope:is(
+    [data-fd-bg-fx="aurora"],
+    [data-fd-bg-fx="mesh-grid"],
+    [data-fd-bg-fx="starfield"],
+    [data-fd-border-beam="on"],
+    [data-fd-border-beam="true"]
+  ) .fd-table-panel {
+    border: 1px solid var(--fd-border-subtle);
+    border-radius: var(--fd-radius-lg, 10px);
+  }
+
+  /* Crisp non-overflow highlight on scrollable data panels when Border Beam is enabled.
+   * Placing `inset: -1px` pseudo-elements directly inside `overflow: auto` containers such as
+   * `.fd-search-panel` expands `scrollWidth`/`scrollHeight` and causes scrollbar flicker & jitter. */
+  :scope:is([data-fd-border-beam="on"], [data-fd-border-beam="true"]) :is(
+    .fd-search-panel,
+    .fd-table-panel
+  ) {
+    border-color: color-mix(in srgb, var(--fd-primary) 34%, var(--fd-border-subtle));
+    box-shadow:
+      inset 0 1px 0 color-mix(in srgb, var(--fd-primary) 22%, transparent),
+      var(--fd-glass-highlight, none);
+  }
+
+  /* Specular Border Beam FX (strictly `inset: 0` on static cards; fixed dialogs/drawers keep fixed positioning) */
+  :scope:is([data-fd-border-beam="on"], [data-fd-border-beam="true"]) :is(
+    .fd-beam-surface,
+    .fd-workshop__card,
+    .fd-fe__card,
+    .fd-fe__panel
+  ) {
+    position: relative;
+  }
+
+  :scope:is([data-fd-border-beam="on"], [data-fd-border-beam="true"]) :is(
+    .fd-beam-surface,
+    .fd-workshop__card,
+    .fd-fe__card,
+    .fd-fe__panel,
+    .fd-ui-dialog-content,
+    .fd-ui-drawer-content
+  )::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    padding: 1px;
+    background: conic-gradient(
+      from var(--fd-beam-angle),
+      transparent 0deg,
+      transparent 265deg,
+      color-mix(in srgb, var(--fd-primary) 72%, transparent) 315deg,
+      color-mix(in srgb, #ffffff 68%, var(--fd-primary) 32%) 345deg,
+      transparent 360deg
+    );
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    mask-composite: exclude;
+    pointer-events: none;
+    z-index: 6;
+    opacity: 0.82;
+    animation: fd-border-beam-spin 5.5s linear infinite;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    :scope:is([data-fd-border-beam="on"], [data-fd-border-beam="true"]) :is(
+      .fd-beam-surface,
+      .fd-workshop__card,
+      .fd-fe__card,
+      .fd-fe__panel,
+      .fd-ui-dialog-content,
+      .fd-ui-drawer-content
+    )::after {
+      animation: none;
+      opacity: 0.45;
+    }
+  }
+}

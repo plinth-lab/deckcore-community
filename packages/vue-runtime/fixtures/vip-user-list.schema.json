@@ -1,0 +1,603 @@
+{
+    "schemaVersion": "flowdesk.page",
+    "page": {
+        "key": "vip.user.index",
+        "title": "VIP用户信息库",
+        "density": "compact"
+    },
+    "api": {
+        "list": "/vip/user/list",
+        "action": "/vip/user/action",
+        "save": "/vip/user/save",
+        "export": "/vip/user/export"
+    },
+    "filters": [
+        {
+            "key": "uid",
+            "label": "用户UID",
+            "type": "text",
+            "placeholder": "请输入",
+            "defaultValue": "",
+            "width": 140
+        },
+        {
+            "key": "vipLevel",
+            "label": "VIP等级",
+            "type": "select",
+            "placeholder": "请输入",
+            "defaultValue": "",
+            "options": {
+                "items": [
+                    {
+                        "label": "V5",
+                        "value": "V5"
+                    },
+                    {
+                        "label": "V3",
+                        "value": "V3"
+                    },
+                    {
+                        "label": "V2",
+                        "value": "V2"
+                    }
+                ]
+            }
+        },
+        {
+            "key": "platform",
+            "label": "平台",
+            "type": "select",
+            "placeholder": "请输入",
+            "defaultValue": "",
+            "options": {
+                "items": [
+                    {
+                        "label": "iOS",
+                        "value": "ios"
+                    },
+                    {
+                        "label": "Android",
+                        "value": "android"
+                    },
+                    {
+                        "label": "PC",
+                        "value": "pc"
+                    }
+                ]
+            },
+            "width": 120
+        },
+        {
+            "key": "gameSystem",
+            "label": "系统",
+            "type": "select",
+            "placeholder": "请输入",
+            "defaultValue": "",
+            "options": {
+                "items": [
+                    {
+                        "label": "America",
+                        "value": "america"
+                    },
+                    {
+                        "label": "Europe",
+                        "value": "europe"
+                    },
+                    {
+                        "label": "SEA",
+                        "value": "sea"
+                    }
+                ]
+            },
+            "width": 140
+        },
+        {
+            "key": "roleId",
+            "label": "角色ID",
+            "type": "text",
+            "placeholder": "请输入",
+            "defaultValue": "",
+            "width": 140
+        },
+        {
+            "key": "roleName",
+            "label": "角色名",
+            "type": "text",
+            "placeholder": "请输入",
+            "defaultValue": "",
+            "width": 140
+        },
+        {
+            "key": "vipStatus",
+            "label": "状态",
+            "type": "select",
+            "placeholder": "请输入",
+            "defaultValue": "",
+            "options": {
+                "items": [
+                    {
+                        "label": "正常",
+                        "value": "normal"
+                    },
+                    {
+                        "label": "预警",
+                        "value": "warning"
+                    },
+                    {
+                        "label": "已流失",
+                        "value": "lost"
+                    }
+                ]
+            },
+            "width": 120
+        },
+        {
+            "key": "lastRechargeAt",
+            "label": "最近充值",
+            "type": "dateRange",
+            "placeholder": "请选择日期范围",
+            "defaultValue": ""
+        }
+    ],
+    "table": {
+        "kind": "data",
+        "rowKey": "id",
+        "selection": "multiple",
+        "pagination": {
+            "mode": "server",
+            "pageSize": 50,
+            "pageSizes": [
+                20,
+                50,
+                100
+            ]
+        },
+        "cell": {
+            "copyEnabled": true
+        },
+        "columns": [
+            {
+                "key": "uid",
+                "title": "用户UID",
+                "type": "link",
+                "width": 130,
+                "fixed": "left",
+                "copyable": true,
+                "action": "openDetail",
+                "help": "长数字按文本导出，避免 Excel 精度丢失。",
+                "export": {
+                    "enabled": true,
+                    "format": "text"
+                },
+                "sort": {
+                    "empty": "last",
+                    "multiLine": "plainText"
+                }
+            },
+            {
+                "key": "userSummary",
+                "title": "用户摘要",
+                "type": "html",
+                "html": {
+                    "mode": "trusted",
+                    "sanitize": true
+                },
+                "width": 220,
+                "help": "受控 HTML 单元格，用于展示业务功能入口和摘要。",
+                "export": {
+                    "enabled": true,
+                    "format": "plainText"
+                },
+                "sort": {
+                    "empty": "last",
+                    "multiLine": "plainText"
+                }
+            },
+            {
+                "key": "vipLevel",
+                "title": "VIP等级",
+                "type": "tag",
+                "width": 100
+            },
+            {
+                "key": "totalRecharge",
+                "title": "总充值",
+                "type": "money",
+                "width": 130,
+                "align": "right"
+            },
+            {
+                "key": "rangeRecharge",
+                "title": "区间充值",
+                "type": "money",
+                "width": 130,
+                "align": "right"
+            },
+            {
+                "key": "currency",
+                "title": "货币",
+                "type": "text",
+                "width": 80
+            },
+            {
+                "key": "parentGame",
+                "title": "母游戏",
+                "type": "text",
+                "width": 150
+            },
+            {
+                "key": "childGame",
+                "title": "子游戏",
+                "type": "text",
+                "width": 120
+            },
+            {
+                "key": "platform",
+                "title": "平台",
+                "type": "text",
+                "width": 90
+            },
+            {
+                "key": "gameSystem",
+                "title": "系统",
+                "type": "text",
+                "width": 110
+            },
+            {
+                "key": "roleId",
+                "title": "角色ID",
+                "type": "text",
+                "width": 130
+            },
+            {
+                "key": "roleName",
+                "title": "角色名",
+                "type": "text",
+                "width": 130
+            },
+            {
+                "key": "ownerName",
+                "title": "归属客服",
+                "type": "text",
+                "width": 120
+            },
+            {
+                "key": "lastRechargeAt",
+                "title": "最近充值",
+                "type": "text",
+                "width": 170
+            },
+            {
+                "key": "lastLoginAt",
+                "title": "最近登录",
+                "type": "text",
+                "width": 170
+            },
+            {
+                "key": "verifiedAt",
+                "title": "认证时间",
+                "type": "text",
+                "width": 170
+            },
+            {
+                "key": "_actions",
+                "title": "操作",
+                "type": "actions",
+                "actions": [
+                    "openDetail",
+                    "editUser"
+                ],
+                "fixed": "right",
+                "width": 160
+            }
+        ],
+        "layout": {
+            "multiline": {
+                "enabled": true,
+                "preserveEmptyLines": true,
+                "rowHeightBy": "maxLineCount",
+                "verticalAlignRest": "middle",
+                "lineHeight": 20,
+                "minLines": 1,
+                "maxLines": 8,
+                "overflow": "expand"
+            }
+        },
+        "freeze": {
+            "columns": {
+                "left": 2,
+                "lockReorder": true,
+                "lockVisibility": true
+            },
+            "rows": {
+                "top": 0,
+                "lockDrag": true
+            }
+        },
+        "reorder": {
+            "columns": true,
+            "rows": false
+        }
+    },
+    "forms": {
+        "editUserForm": {
+            "key": "editUserForm",
+            "title": "编辑VIP用户",
+            "layout": "drawer",
+            "sections": [
+                {
+                    "key": "basic",
+                    "title": "基础信息",
+                    "fields": [
+                        {
+                            "key": "owner",
+                            "label": "归属客服",
+                            "type": "select",
+                            "width": 350,
+                            "options": {
+                                "dict": "vip_customer_service"
+                            },
+                            "validation": {
+                                "required": true
+                            }
+                        },
+                        {
+                            "key": "vipLevel",
+                            "label": "VIP等级",
+                            "type": "select",
+                            "width": 350,
+                            "options": {
+                                "dict": "vip_level"
+                            }
+                        },
+                        {
+                            "key": "remark",
+                            "label": "备注",
+                            "type": "textarea",
+                            "width": 350,
+                            "validation": {
+                                "maxLength": 500
+                            }
+                        }
+                    ]
+                }
+            ],
+            "width": 640,
+            "edit": {
+                "diffConfirm": true,
+                "conflictPolicy": "reject",
+                "diffApi": "/vip/user/diff"
+            }
+        },
+        "vipConfigForm": {
+            "key": "vipConfigForm",
+            "title": "VIP配置",
+            "layout": "drawer",
+            "sections": [
+                {
+                    "key": "basic",
+                    "title": "基础配置",
+                    "fields": [
+                        {
+                            "key": "name",
+                            "label": "配置名称",
+                            "type": "text",
+                            "width": 350,
+                            "validation": {
+                                "required": true,
+                                "maxLength": 80
+                            }
+                        },
+                        {
+                            "key": "mother_id",
+                            "label": "母公司",
+                            "type": "select",
+                            "width": 350,
+                            "help": "动态选项示例：从公司表查询"
+                        },
+                        {
+                            "key": "platform",
+                            "label": "平台",
+                            "type": "select",
+                            "width": 350,
+                            "help": "级联选项示例：根据母公司过滤"
+                        },
+                        {
+                            "key": "system",
+                            "label": "系统",
+                            "type": "select",
+                            "width": 350,
+                            "options": {
+                                "dependsOn": [
+                                    "platform"
+                                ]
+                            },
+                            "help": "原有依赖方式，建议迁移到 option_json 配置"
+                        }
+                    ]
+                },
+                {
+                    "key": "pay",
+                    "title": "支付配置",
+                    "fields": [
+                        {
+                            "key": "payConfigMatrix",
+                            "label": "支付配置",
+                            "type": "fieldMatrix",
+                            "width": 350,
+                            "valueJsonPath": "$.payConfig.values",
+                            "definitionJsonPath": "$.payConfig.fields",
+                            "allowAddColumns": true
+                        }
+                    ]
+                }
+            ],
+            "width": 720,
+            "edit": {
+                "diffConfirm": true,
+                "conflictPolicy": "reject",
+                "diffApi": "/vip/config/diff"
+            },
+            "bulkCreate": {
+                "enabled": true,
+                "templateApi": "/vip/config/import-template",
+                "previewApi": "/vip/config/import-preview",
+                "commitApi": "/vip/config/import-commit",
+                "permission": "vip.config.import"
+            }
+        }
+    },
+    "actions": [
+        {
+            "key": "export",
+            "label": "导出",
+            "scope": "toolbar",
+            "style": "default",
+            "enabled": true,
+            "type": "export",
+            "reload": false,
+            "permission": "vip.user.export",
+            "audit": {
+                "operation": "vip.user.export",
+                "includeFilters": true,
+                "includeSelectedIds": true,
+                "includeColumns": true
+            }
+        },
+        {
+            "key": "transferOwner",
+            "label": "转移归属",
+            "scope": "batch",
+            "style": "primary",
+            "enabled": true,
+            "permission": "vip.user.transfer",
+            "form": "transferOwnerForm",
+            "reload": true
+        },
+        {
+            "key": "openDetail",
+            "label": "详情",
+            "scope": "row",
+            "style": "default",
+            "enabled": true,
+            "type": "detail",
+            "reload": false,
+            "permission": "vip.user.detail"
+        },
+        {
+            "key": "editUser",
+            "label": "编辑",
+            "scope": "row",
+            "style": "default",
+            "enabled": true,
+            "reload": true,
+            "permission": "vip.user.edit",
+            "form": "editUserForm"
+        }
+    ],
+    "permissions": {
+        "vip.user.export": true,
+        "vip.user.transfer": true,
+        "vip.user.detail": true,
+        "vip.user.edit": false,
+        "vip.user.edit:reason": "当前账号无编辑权限"
+    },
+    "preferences": {
+        "get": "/flowdesk/preference/get",
+        "save": "/flowdesk/preference/save",
+        "reset": "/flowdesk/preference/reset",
+        "featureToggle": "/flowdesk/preference/feature-toggle"
+    },
+    "features": {
+        "columnPrefs": true,
+        "searchPresets": true,
+        "tablePreferences": true,
+        "backendTablePreferences": true,
+        "fieldPermissions": true,
+        "dataScope": true,
+        "watermark": true,
+        "export": true
+    },
+    "watermark": {
+        "enabled": true,
+        "text": "FlowDesk · 当前用户 · 2026-06-24"
+    },
+    "ui": {},
+    "fieldPermissions": {
+        "vip.user.ext.service_note": {
+            "view": true,
+            "edit": false,
+            "export": false,
+            "mask": "hidden",
+            "disabledReason": "无字段编辑权限"
+        }
+    },
+    "dataScope": {
+        "featureKey": "vip.user.index",
+        "summary": [
+            {
+                "dimension": "platform",
+                "label": "平台",
+                "mode": "explicit",
+                "values": [
+                    "android",
+                    "ios"
+                ]
+            },
+            {
+                "dimension": "cs_username",
+                "label": "客服账号",
+                "mode": "explicit",
+                "values": [
+                    "vip_admin",
+                    "vip_support"
+                ]
+            }
+        ],
+        "revision": 1
+    },
+    "flowdeskCodeFields": {
+        "vip.user.index": [
+            {
+                "field_key": "owner",
+                "field_label": "归属客服",
+                "component": "select"
+            },
+            {
+                "field_key": "vipLevel",
+                "field_label": "VIP等级",
+                "component": "select"
+            },
+            {
+                "field_key": "remark",
+                "field_label": "备注",
+                "component": "textarea"
+            },
+            {
+                "field_key": "name",
+                "field_label": "配置名称",
+                "component": "text"
+            },
+            {
+                "field_key": "mother_id",
+                "field_label": "母公司",
+                "component": "select"
+            },
+            {
+                "field_key": "platform",
+                "field_label": "平台",
+                "component": "select"
+            },
+            {
+                "field_key": "system",
+                "field_label": "系统",
+                "component": "select"
+            },
+            {
+                "field_key": "payConfigMatrix",
+                "field_label": "支付配置",
+                "component": "fieldMatrix"
+            }
+        ]
+    }
+}

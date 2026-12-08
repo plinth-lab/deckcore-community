@@ -1,0 +1,64 @@
+/*
+ * DeckCore Tailwind CSS v4 entry.
+ * Explicitly omits preflight.css so host legacy pages and transition-period
+ * Element Plus controls never receive global element resets.
+ */
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities);
+
+/* A scope ends at the next light boundary; a nested dark scope can start independently. */
+@custom-variant dark {
+  @scope ([data-fd-theme-mode="dark"]) to ([data-fd-theme-mode="light"]) {
+    @slot;
+  }
+}
+
+@theme inline {
+  --font-sans: var(--fd-font-sans);
+  --font-mono: var(--fd-font-mono);
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  --color-fd-canvas: var(--fd-bg-canvas);
+  --color-fd-surface: var(--fd-bg-surface);
+  --color-fd-subtle: var(--fd-bg-subtle);
+  --color-fd-elevated: var(--fd-bg-elevated);
+  --color-fd-primary: var(--fd-primary);
+  --color-fd-primary-hover: var(--fd-primary-hover);
+  --color-fd-primary-soft: var(--fd-primary-soft);
+  --color-fd-success: var(--fd-success);
+  --color-fd-warning: var(--fd-warning);
+  --color-fd-danger: var(--fd-danger);
+  --color-fd-info: var(--fd-info);
+
+  --radius-xs: var(--fd-radius-xs);
+  --radius-sm: var(--fd-radius-sm);
+  --radius-md: var(--fd-radius-md);
+  --radius-lg: var(--fd-radius-lg);
+
+  --z-index-sticky: var(--fd-z-sticky);
+  --z-index-dropdown: var(--fd-z-dropdown);
+  --z-index-popover: var(--fd-z-popover);
+  --z-index-modal: var(--fd-z-modal);
+  --z-index-confirm: var(--fd-z-confirm);
+  --z-index-tooltip: var(--fd-z-tooltip);
+  --z-index-toast: var(--fd-z-toast);
+}

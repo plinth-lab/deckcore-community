@@ -1,0 +1,120 @@
+.fd-admin {
+  position: relative;
+  display: flex;
+  width: 100vw;
+  height: 100vh;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  color: var(--fd-text);
+  background: var(--fd-bg-canvas, var(--fd-bg));
+}
+
+.fd-admin__main {
+  position: relative;
+  z-index: 1;
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.fd-admin__sidebar-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  background: rgba(15, 23, 42, 0.32);
+  -webkit-tap-highlight-color: transparent;
+}
+
+.fd-admin__topbar {
+  flex: 0 0 38px;
+  height: 38px;
+  padding: 0 8px 0 5px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  background: var(--fd-surface-topbar, var(--fd-topbar-bg, var(--fd-bg-surface)));
+  border-bottom: 1px solid var(--fd-glass-border, var(--fd-border-subtle, var(--fd-border)));
+  box-shadow: var(--fd-glass-highlight, var(--fd-shadow-sm));
+  backdrop-filter: var(--fd-glass-blur, none);
+  -webkit-backdrop-filter: var(--fd-glass-blur, none);
+  box-sizing: border-box;
+  transition: background-color 0.2s ease, border-color 0.2s ease;
+}
+
+.fd-admin__toolbox-btn {
+  margin-left: auto;
+  flex: 0 0 auto;
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 6px;
+  font-size: 13px;
+}
+
+.fd-admin__toolbox-btn + .fd-admin__toolbox-btn {
+  margin-left: 0;
+}
+
+.fd-admin__icon-btn {
+  flex: 0 0 auto;
+}
+
+.fd-admin__content {
+  position: relative;
+  min-height: 0;
+  flex: 1;
+  overflow: hidden;
+  padding: 0;
+  background: var(--fd-page-backdrop, var(--fd-bg-surface, #ffffff));
+}
+
+.fd-admin__watermark {
+  position: absolute;
+  inset: 0;
+  z-index: 8;
+  pointer-events: none;
+  background-repeat: repeat;
+  opacity: var(--fd-watermark-opacity, 0.9);
+  transform: translateZ(0);
+  contain: strict;
+  transition: opacity 0.2s ease;
+}
+
+.fd-admin__context-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 9998;
+  background: transparent;
+}
+
+.fd-edit-tab-placeholder {
+  height: 100%;
+  padding: 16px;
+  overflow: auto;
+  background: var(--fd-bg-surface, #fff);
+}
+
+.fd-edit-tab-placeholder__title {
+  color: var(--fd-text);
+  font-size: 16px;
+  font-weight: 650;
+}
+
+.fd-edit-tab-placeholder__meta {
+  margin-top: 6px;
+  color: var(--fd-muted);
+  font-size: 13px;
+}
+
+@media (max-width: 992px) {
+  .fd-admin {
+    height: 100dvh;
+  }
+
+  .fd-admin__topbar {
+    position: relative;
+    z-index: 20;
+  }
+}

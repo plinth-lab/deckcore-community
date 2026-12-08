@@ -1,0 +1,11 @@
+node_modules/
+vendor/
+dist/
+dist-runtime/
+dist-ui/
+examples/sqlite-quickstart/storage/
+*.sqlite
+*.sqlite-journal
+*.sqlite-wal
+*.sqlite-shm
+.DS_Store
