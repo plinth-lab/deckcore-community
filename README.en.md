@@ -4,7 +4,7 @@
 
 > **Battle-Tested Turnkey Enterprise Admin (MIT License · Free for Commercial Use)**
 >
-> Built from years of real high-concurrency production operations — simply configure your own database and business fields to go live without a dedicated frontend team. Ships out of the box with RBAC, 100k-row Excel-grade grids, online custom fields (zero redeploy), 100k-option virtual selectors, and 14 light/dark themes across **PHP 7.2 ~ 8.5**.
+> Built for real production business needs — simply configure your own database and business fields to go live without a dedicated frontend team. Ships out of the box with RBAC, 100k-row Excel-grade grids, online custom fields (zero redeploy), 100k-option virtual selectors, and 14 light/dark themes across **PHP 7.2 ~ 8.5**.
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-amber.svg)](./LICENSE)
 [![PHP](https://img.shields.io/badge/PHP-7.2%20~%208.5-777bb4.svg)](https://www.php.net/)
