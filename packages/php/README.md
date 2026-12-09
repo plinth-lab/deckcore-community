@@ -2,6 +2,17 @@
 
 `plinth-lab/deckcore` 是跨框架、Schema 驱动的后台运行时，支持 **PHP 7.2 ~ 8.5**，可在 **ThinkPHP 5 / ThinkPHP 8 / Laravel (10/11/12) / PSR-7 (Slim / Symfony / Mezzio) / 原生 PHP SAPI** 上运行同一套业务与核心能力。
 
+## 核心能力与交付方式
+
+- **报表内核**：纵表 `metricCompiler` 与声明式多事实表 `secondaryFact`，按复合维度合并主表与成本、收入等附加事实。
+- **运营闭环**：覆盖定时报表、异常预警、企业飞书/企微/钉钉免密登录与多级审批。
+- **安全交付**：字段级脱敏、导出水印、拒绝优先 RBAC 与追加式审计。
+- **配置与 AI**：环境配置快照发布；可控 AI 网关按功能策略选择内置模型或 BYOK，并执行上下文降权与出站脱敏。
+
+> 基于真实业务打造：连上自有数据库，配置字段与业务口径即可上线；支持一次性买断与私有化自托管。
+
+> **English summary:** Built from real business workflows, DeckCore connects to your own database and goes live once fields and metric definitions are configured. One-time purchase and private self-hosting are supported.
+
 ---
 
 ## 15 分钟零摩擦上手指南

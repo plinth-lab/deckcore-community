@@ -185,10 +185,18 @@ class ReportSecondaryFactMerger
      * @param array $factRows
      * @param array $dimensions
      * @param array $spec
+     * @param array $context 主查询上下文，供 transform 回调读取请求与权限范围。
+     * @param array $params 当前报表参数，供 transform 回调按请求调整事实值。
      * @return array
      */
-    public static function mergeRows(array $mainRows, array $factRows, array $dimensions, array $spec = [])
-    {
+    public static function mergeRows(
+        array $mainRows,
+        array $factRows,
+        array $dimensions,
+        array $spec = [],
+        array $context = [],
+        array $params = []
+    ) {
         $joinKeys = isset($spec['join_keys']) && is_array($spec['join_keys']) && !empty($spec['join_keys'])
             ? array_values($spec['join_keys'])
             : array_values($dimensions);
@@ -208,6 +216,10 @@ class ReportSecondaryFactMerger
         $factIndex = [];
         foreach ($factRows as $factRow) {
             if (!is_array($factRow)) {
+                continue;
+            }
+            $factRow = self::applyTransform($factRow, $spec, $context, $params);
+            if ($factRow === null) {
                 continue;
             }
             $compositeKey = self::compositeKey($factRow, $joinKeys);
@@ -256,7 +268,8 @@ class ReportSecondaryFactMerger
                     if ($allowedFields !== null && !isset($allowedFields[(string)$field])) {
                         continue;
                     }
-                    if ($conflict === 'keep_main' && array_key_exists($field, $row) && $row[$field] !== null && $row[$field] !== '') {
+                    if ($conflict === 'keep_main' && array_key_exists($field, $row)
+                        && $row[$field] !== null && $row[$field] !== '') {
                         continue;
                     }
                     if ($conflict === 'sum' && isset($row[$field]) && is_numeric($row[$field]) && is_numeric($value)) {
@@ -298,6 +311,33 @@ class ReportSecondaryFactMerger
         }
 
         return $merged;
+    }
+
+    /**
+     * 对单条附加事实执行声明式 transform 回调。
+     *
+     * 回调签名：function (array $row, array $context, array $params) { return array|null; }。
+     * 返回 null 表示丢弃该事实行；未声明 transform 时原样返回，保持向后兼容。
+     *
+     * @param array $row 待处理的附加事实行。
+     * @param array $spec 附加事实声明。
+     * @param array $context 主查询上下文。
+     * @param array $params 当前报表参数。
+     * @return array|null
+     */
+    public static function applyTransform(array $row, array $spec, array $context = [], array $params = [])
+    {
+        if (!isset($spec['transform']) || !is_callable($spec['transform'])) {
+            return $row;
+        }
+        $transformed = call_user_func($spec['transform'], $row, $context, $params);
+        if ($transformed === null || $transformed === false) {
+            return null;
+        }
+        if (!is_array($transformed)) {
+            throw new \UnexpectedValueException('Secondary fact transform must return an array or null.');
+        }
+        return $transformed;
     }
 
     /**

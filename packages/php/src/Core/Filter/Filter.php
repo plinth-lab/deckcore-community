@@ -160,16 +160,18 @@ class Filter
      * 给报表日期范围附加日/周/月切换，并映射到已声明的报表维度。
      *
      * 最小用法：`dateRange('_recdate')->reportGranularity('dimension')`，会按
-     * `_recdate` 约定自动生成 `_recweek` 与 `recmonth`。旧页面仍可通过第二参数
-     * 显式传入 day/week/month 映射，保持已有契约兼容。
+     * `_recdate` 约定自动生成 `_recweek` 与 `recmonth`。新报表可在第四个参数传入
+     * 配置或请求参数，通过 `date_filter_key` 声明主日期字段；旧页面仍可通过第二
+     * 参数显式传入 day/week/month 映射，保持已有契约兼容。
      * 日期范围仍负责 between 条件，切换只替换 target 维度数组中的时间维度。
      *
      * @param string $target 报表维度筛选字段，通常为 dimension。
      * @param array $dimensions 可选的 day/week/month 到受信维度 key 映射。
      * @param string $default 默认粒度。
+     * @param array|string $config 报表配置或请求参数；也接受直接传入日期字段 key。
      * @return $this
      */
-    public function reportGranularity($target, array $dimensions = [], $default = 'day')
+    public function reportGranularity($target, array $dimensions = [], $default = 'day', $config = [])
     {
         if ($this->schema['type'] !== 'dateRange') {
             throw new \InvalidArgumentException('Report granularity is only supported by dateRange filters.');
@@ -181,17 +183,7 @@ class Filter
             throw new \InvalidArgumentException('Report granularity requires a target and a day/week/month default.');
         }
         if (empty($dimensions)) {
-            $dateKey = isset($this->schema['key']) ? trim((string)$this->schema['key']) : '';
-            if ($dateKey !== '_recdate') {
-                throw new \InvalidArgumentException(
-                    'Automatic report granularity currently requires the conventional _recdate date-range key.'
-                );
-            }
-            $dimensions = [
-                'day' => '_recdate',
-                'week' => '_recweek',
-                'month' => 'recmonth',
-            ];
+            $dimensions = $this->resolveReportGranularityDimensions($config);
         }
         $items = [];
         $dimensionKeys = [];
@@ -209,6 +201,51 @@ class Filter
             'items' => $items,
         ];
         return $this;
+    }
+
+    /** 解析自动粒度映射：优先读取配置/参数中的 date_filter_key，再兼容 _recdate。 */
+    private function resolveReportGranularityDimensions($config)
+    {
+        if (is_string($config)) {
+            $config = ['date_filter_key' => $config];
+        }
+        if (!is_array($config)) {
+            $config = [];
+        }
+        $sources = [];
+        if (isset($config['config']) && is_array($config['config'])) {
+            $sources[] = $config['config'];
+        }
+        if (isset($config['params']) && is_array($config['params'])) {
+            $sources[] = $config['params'];
+        }
+        $sources[] = $config;
+        $sources[] = $this->schema;
+
+        $dateKey = '';
+        foreach ($sources as $source) {
+            foreach (['date_filter_key', 'dateFilterKey', 'report_date_filter_key'] as $key) {
+                if (isset($source[$key]) && is_scalar($source[$key]) && trim((string)$source[$key]) !== '') {
+                    $dateKey = trim((string)$source[$key]);
+                    break 2;
+                }
+            }
+        }
+        if ($dateKey === '' && isset($this->schema['field']) && trim((string)$this->schema['field']) !== '') {
+            $dateKey = trim((string)$this->schema['field']);
+        }
+        if ($dateKey === '') {
+            $dateKey = isset($this->schema['key']) ? trim((string)$this->schema['key']) : '';
+        }
+        if ($dateKey === '') {
+            throw new \InvalidArgumentException('Report granularity requires a date filter key.');
+        }
+        if ($dateKey === '_recdate') {
+            return ['day' => '_recdate', 'week' => '_recweek', 'month' => 'recmonth'];
+        }
+        $prefix = substr($dateKey, -5) === '_date' ? substr($dateKey, 0, -5) . '_'
+            : (substr($dateKey, -4) === 'date' ? substr($dateKey, 0, -4) : $dateKey . '_');
+        return ['day' => $dateKey, 'week' => $prefix . 'week', 'month' => $prefix . 'month'];
     }
 
     /**
