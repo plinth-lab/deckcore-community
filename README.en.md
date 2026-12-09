@@ -2,9 +2,9 @@
 
 [简体中文](./README.md) | **English**
 
-> **Turnkey Enterprise Admin & Reporting Kernel (MIT License · Free for Commercial Use)**
+> **Battle-Tested Turnkey Enterprise Admin (MIT License · Free for Commercial Use)**
 >
-> Ship a production-grade operations console without a dedicated frontend team. Connect your existing database and go live — ships out of the box with RBAC permissions, 100k-row Excel-grade grids, online custom fields (zero redeploy), 100k-option virtual selectors, and 14 light/dark themes across **PHP 7.2 ~ 8.5**.
+> Built from years of real high-concurrency production operations — simply configure your own database and business fields to go live without a dedicated frontend team. Ships out of the box with RBAC, 100k-row Excel-grade grids, online custom fields (zero redeploy), 100k-option virtual selectors, and 14 light/dark themes across **PHP 7.2 ~ 8.5**.
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-amber.svg)](./LICENSE)
 [![PHP](https://img.shields.io/badge/PHP-7.2%20~%208.5-777bb4.svg)](https://www.php.net/)

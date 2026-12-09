@@ -2,9 +2,9 @@
 
 **简体中文** | [English](./README.en.md)
 
-> **开箱即用的企业级运营中后台底座（MIT License · 免费商用）**
+> **基于多年真实业务打磨的开箱即用企业后台（MIT License · 免费商用）**
 >
-> 不用养专职前端，也不用从零搭权限和报表。连上现有数据库即可上线——后端写配置直接生成完整运营后台，开箱自带账号权限、10 万行类 Excel 表格、在线加字段、10 万项虚拟筛选与多主题工作台，兼容全部 PHP 7.2 ~ 8.5 新老项目。
+> 不是空架子——只需配置自有数据库与字段，无需养专职前端，即可直接上线使用。开箱自带账号权限、10 万行类 Excel 表格、在线加字段、10 万项虚拟筛选与多主题工作台，兼容全部 PHP 7.2 ~ 8.5 新老项目。
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-amber.svg)](./LICENSE)
 [![PHP](https://img.shields.io/badge/PHP-7.2%20~%208.5-777bb4.svg)](https://www.php.net/)
