@@ -234,7 +234,7 @@
 <script setup lang="ts">
 /* The shell owns menu/tab/session state and keeps page components isolated from auth and navigation persistence. */
 import { computed, defineAsyncComponent, markRaw, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
-import { Bell, Menu, PanelLeftClose, PanelLeftOpen, Search, Wrench } from 'lucide-vue-next'
+import { Bell, Menu, PanelLeftClose, PanelLeftOpen, Search, Wrench } from '@lucide/vue'
 import { FdBadge, FdButton, provideFlowDeskLocale } from './ui'
 import DeckCoreContextMenu from './components/layout/DeckCoreContextMenu.vue'
 import DeckCoreAuthGuard from './components/auth/DeckCoreAuthGuard.vue'

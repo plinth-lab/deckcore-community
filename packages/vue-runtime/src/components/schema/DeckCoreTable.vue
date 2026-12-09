@@ -31,7 +31,7 @@ import {
   RotateCcw,
   ZoomIn,
   ZoomOut
-} from 'lucide-vue-next'
+} from '@lucide/vue'
 import DeckCoreDetailValue from './DeckCoreDetailValue.vue'
 import DeckCoreJsonDiff from './DeckCoreJsonDiff.vue'
 import DeckCoreWindowModal from '../layout/DeckCoreWindowModal.vue'

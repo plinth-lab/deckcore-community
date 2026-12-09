@@ -40,7 +40,12 @@ export function useStructuredRowsConfigState(context: StructuredRowsConfigStateC
     context.values[field.key] = context.rows(field).map(row => context.cleanRows(field, { ...row }))
     if (context.mode(field) === 'csv') context.resetCsv(field)
     context.refreshOptions(field)
-    context.rows(field).forEach(row => context.refreshRowOptions(field, row))
+    const currentRows = context.rows(field)
+    if (currentRows.length) {
+      currentRows.forEach(row => context.refreshRowOptions(field, row))
+    } else {
+      context.refreshRowOptions(field, {})
+    }
   }
 
   function isSelect(field: FlowDeskStructuredRowField) {

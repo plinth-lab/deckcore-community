@@ -257,7 +257,7 @@
 <script setup lang="ts">
 /* Charts are optional: ECharts loads lazily after the table is usable, and its resize handle never owns table scrolling. */
 import { computed, nextTick, onActivated, onDeactivated, onMounted, onUnmounted, ref, watch } from 'vue'
-import { BarChart3, ChevronsUpDown } from 'lucide-vue-next'
+import { BarChart3, ChevronsUpDown } from '@lucide/vue'
 import { FdCheckbox, FdPopover, FdRadioGroup, FdSelect, FdSwitch } from '../../ui'
 import { flowDeskToast } from '../../services/flowDeskAlert'
 import type { FlowDeskColumn, DeckCoreTable } from '../../schema/types'

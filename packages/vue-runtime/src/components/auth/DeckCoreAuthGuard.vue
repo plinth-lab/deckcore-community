@@ -26,7 +26,7 @@
 
 <script setup lang="ts">
 /* A login-expired response blocks the page until the host session is restored; polling only closes the guard after confirmation. */
-import { Lock } from 'lucide-vue-next'
+import { Lock } from '@lucide/vue'
 import { onMounted, onUnmounted, ref, watch } from 'vue'
 import { FdButton, FdDialog } from '../../ui'
 import { requestJson } from '../../services/http'

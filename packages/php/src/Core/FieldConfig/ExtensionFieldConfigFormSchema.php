@@ -25,10 +25,14 @@ class ExtensionFieldConfigFormSchema
      */
     public static function configure(PageFormBuilder $form, array $context, $featureKey, $sourceApi, $recordApi)
     {
+        $scopeKey = trim((string)(isset($context['scopeKey']) ? $context['scopeKey'] : ''));
         $form->drawer()->width(860)->diffConfirm();
-        $form->reuse('reuse_field', $recordApi, ['id', 'field_code', 'field_label']);
-        $form->section('base', '基础信息', function (PageFormSectionBuilder $section) use ($context, $featureKey, $sourceApi) {
+        $form->reuse('reuse_field', $recordApi, ['id', 'scope_key', 'field_code', 'field_label']);
+        $form->section('base', '基础信息', function (PageFormSectionBuilder $section) use ($context, $featureKey, $sourceApi, $scopeKey) {
             $section->hidden('id', 'ID');
+            // 单功能扩展表单省略了作用域选择器，但联动规则的 fieldPicker / fieldTemplate / optionValuePicker
+            // 均依赖 scope_key 拉取当前业务表的候选字段，这里注入隐藏默认值以保证新建与编辑均可正常联动。
+            $section->hidden('scope_key', '作用域')->defaultValue($scopeKey);
             $section->text('field_code', '字段代码')->required()->note('创建后作为扩展字段的保存键。');
             $section->text('field_label', '字段名称')->required();
             $section->checkbox('json_field', '所属JSON字段')
@@ -59,7 +63,9 @@ class ExtensionFieldConfigFormSchema
         });
         $form->section('rules', '联动与选项', function (PageFormSectionBuilder $section) use ($featureKey) {
             $section->structuredRows('option_config', '选项配置')
-                ->rows(FieldConfigFormSchema::optionConfigFields(), self::structuredRowsOptions())
+                ->rows(FieldConfigFormSchema::optionConfigFields(), array_merge(self::structuredRowsOptions(), [
+                    'configFields' => FieldConfigFormSchema::optionConfigConfigFields(),
+                ]))
                 ->note('固定选项或查表选项；查表不写 SQL。')
                 ->width(980);
             $section->structuredRows('option_filter_rules', '选项显示规则')

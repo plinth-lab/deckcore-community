@@ -15,7 +15,7 @@ import {
   Sparkles,
   Trash2,
   X
-} from 'lucide-vue-next'
+} from '@lucide/vue'
 import { FdButton, FdDialog, FdInput, FdSelect, FdTag } from '../../ui'
 import {
   FLOWDESK_SHORTCUTS,

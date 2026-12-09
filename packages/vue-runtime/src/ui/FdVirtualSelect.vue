@@ -2,7 +2,7 @@
 import { computed, nextTick, ref, useAttrs, watch, type CSSProperties } from 'vue'
 import { PopoverContent, PopoverPortal, PopoverRoot, PopoverTrigger } from 'reka-ui'
 import { useVirtualizer } from '@tanstack/vue-virtual'
-import { Check, ChevronDown, Loader2, Search, X } from 'lucide-vue-next'
+import { Check, ChevronDown, Loader2, Search, X } from '@lucide/vue'
 import { cn } from './lib/utils'
 import { useFdOverlayLayer } from './lib/overlayLayer'
 
@@ -367,9 +367,25 @@ const passthroughAttrs = computed(() => {
 })
 
 const contentStyle = computed<CSSProperties>(() => {
+  // Sample visible labels so narrow grid cells do not clip long option text inside absolute virtual rows.
+  let maxVisualChars = 0
+  const sampleLimit = Math.min(flatRows.value.length, 60)
+  for (let i = 0; i < sampleLimit; i += 1) {
+    const label = flatRows.value[i]?.label || ''
+    let units = 0
+    for (let j = 0; j < label.length; j += 1) {
+      units += label.charCodeAt(j) > 255 ? 1.8 : 1
+    }
+    if (units > maxVisualChars) {
+      maxVisualChars = units
+    }
+  }
+  const estimatedWidth = maxVisualChars > 0 ? Math.ceil(maxVisualChars * 7.5 + 48) : 180
+  const baseMinWidth = Math.max(triggerWidth.value > 0 ? triggerWidth.value : 180, Math.min(estimatedWidth, 420), 180)
   const base: CSSProperties = {
     zIndex: zIndex.value,
-    minWidth: triggerWidth.value > 0 ? `${Math.max(triggerWidth.value, 180)}px` : '180px'
+    minWidth: `${baseMinWidth}px`,
+    maxWidth: 'calc(100vw - 24px)'
   }
   if (props.popperStyle && typeof props.popperStyle === 'object') {
     return { ...base, ...props.popperStyle }
@@ -474,6 +490,7 @@ defineExpose({
           popperClass
         )"
         :style="contentStyle"
+        @fd-option-selected="!multiple && handleOpenChange(false)"
         @keydown="handleKeydown"
       >
         <div v-if="$slots.header" ref="contentHeaderRef" class="border-0 border-b border-solid border-[var(--fd-border-subtle)] px-3 py-0.5">
@@ -546,6 +563,7 @@ defineExpose({
               <div
                 v-else
                 role="option"
+                :title="flatRows[vItem.index].label"
                 :aria-selected="isOptionSelected(flatRows[vItem.index].option!)"
                 :aria-disabled="flatRows[vItem.index].option!.disabled || undefined"
                 :class="cn(

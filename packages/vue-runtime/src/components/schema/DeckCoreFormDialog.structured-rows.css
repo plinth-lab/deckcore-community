@@ -102,14 +102,14 @@
 
 .fd-structured-rows__toolbar {
   position: sticky;
-  top: -10px;
+  top: 0;
   z-index: 10;
   display: flex;
   align-items: center;
   justify-content: flex-end;
   gap: 8px;
   min-height: var(--fd-structured-toolbar-height);
-  padding: 10px 0 8px;
+  padding: 4px 0 8px;
   background: var(--fd-bg-surface, #fff);
 }
 
@@ -371,12 +371,53 @@
   min-height: 20px;
   line-height: 20px;
   align-items: center;
+  justify-content: space-between;
+  gap: 4px;
   overflow: hidden;
   padding: 2px 6px;
-  color: #263445;
+  color: var(--fd-text-primary, #263445);
   cursor: cell;
+}
+
+.fd-structured-rows__cell-preview--select {
+  padding-right: 2px;
+}
+
+.fd-structured-rows__cell-preview-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.fd-structured-rows__cell-trigger {
+  flex: 0 0 auto;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--fd-text-muted, #64748b);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.fd-structured-rows__cell-preview:hover .fd-structured-rows__cell-trigger,
+.fd-structured-rows__table td.is-cell-active .fd-structured-rows__cell-trigger {
+  background: var(--fd-bg-subtle, #f1f5f9);
+  border-color: var(--fd-border-subtle, #dbe4f0);
+  color: var(--fd-text-primary, #1e293b);
+}
+
+.fd-structured-rows__cell-trigger:hover {
+  background: var(--fd-primary-soft, #e6f4f1) !important;
+  border-color: color-mix(in srgb, var(--fd-primary, #0f766e) 35%, transparent) !important;
+  color: var(--fd-primary, #0f766e) !important;
 }
 
 .fd-structured-rows__table tr.is-row-selected td:not(.is-editing) { background: #e8f3ec; }

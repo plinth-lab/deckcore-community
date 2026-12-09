@@ -1,6 +1,6 @@
-# DeckCore Community PHP 跨框架接入与业务迁移指南
+# DeckCore PHP 跨框架接入与业务迁移指南
 
-`plinth-lab/deckcore-community` 是跨框架、Schema 驱动的开源后台运行时，支持 **PHP 7.2 ~ 8.5**，可在 **ThinkPHP 5 / ThinkPHP 8 / Laravel (10/11/12) / PSR-7 (Slim / Symfony / Mezzio) / 原生 PHP SAPI** 上运行同一套业务与核心能力。
+`plinth-lab/deckcore` 是跨框架、Schema 驱动的后台运行时，支持 **PHP 7.2 ~ 8.5**，可在 **ThinkPHP 5 / ThinkPHP 8 / Laravel (10/11/12) / PSR-7 (Slim / Symfony / Mezzio) / 原生 PHP SAPI** 上运行同一套业务与核心能力。
 
 ---
 
@@ -12,18 +12,18 @@
 ### 1）安装 PHP 包与配套前端
 
 ```sh
-composer require plinth-lab/deckcore-community
+composer require plinth-lab/deckcore
 ```
 
-如果使用本地克隆源码，可先配置本地 path 仓库（路径指向本包的 `packages/php` 目录）：
+如果包尚未发布到你的 Composer 私有仓库，可先配置本地 path 仓库（路径指向本包目录）：
 
 ```sh
-composer config repositories.deckcore path /absolute/path/to/deckcore-community/packages/php
-composer require plinth-lab/deckcore-community:@dev
+composer config repositories.flowdesk path /absolute/path/to/flowdesk/php
+composer require plinth-lab/deckcore:@dev
 ```
 
 **PHP Composer 包不内嵌前端构建产物。** 获取与 PHP 包版本匹配的前端发布包，或在源码仓库
-`packages/vue-runtime` 执行 `npm ci && npm run build`，使用其完整输出目录
+`extend/plinth-lab/deckcore/vue-runtime` 执行 `npm ci && npm run build`，使用其完整输出目录
 （当前源码默认输出到宿主 `public/static/flowdesk`，不叫 `dist`）。保留所有 JS、CSS、chunks、
 vendor、字体及 manifest。发布器兼容现有 `assets-manifest.json`，同时生成 `manifest.json`。
 默认外壳使用 `flowdesk.es.js` 和 `flowdesk.css`，不能随意更名；Vite 原生 manifest 可供

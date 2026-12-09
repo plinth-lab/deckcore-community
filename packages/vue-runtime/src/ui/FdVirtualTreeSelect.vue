@@ -2,7 +2,7 @@
 import { computed, nextTick, ref, useAttrs, watch, type CSSProperties } from 'vue'
 import { PopoverContent, PopoverPortal, PopoverRoot, PopoverTrigger } from 'reka-ui'
 import { useVirtualizer } from '@tanstack/vue-virtual'
-import { Check, ChevronDown, ChevronRight, Minus, Search, X } from 'lucide-vue-next'
+import { Check, ChevronDown, ChevronRight, Minus, Search, X } from '@lucide/vue'
 import { cn } from './lib/utils'
 import { useFdOverlayLayer } from './lib/overlayLayer'
 
@@ -493,6 +493,7 @@ const contentStyle = computed<CSSProperties>(() => {
           popperClass
         )"
         :style="contentStyle"
+        @fd-option-selected="!multiple && handleOpenChange(false)"
       >
         <div v-if="$slots.header" ref="contentHeaderRef" class="border-0 border-b border-solid border-[var(--fd-border-subtle)] px-3 py-0.5">
           <slot name="header" />

@@ -4,7 +4,7 @@
  * Replaces the previous duplicate switcher + portal pair so the topbar stays uncluttered
  * while letting users jump back to the standalone unified Portal in one click.
  */
-import { Compass } from 'lucide-vue-next'
+import { Compass } from '@lucide/vue'
 import type { FlowDeskPortalMeta } from '../../bootstrap'
 
 defineOptions({ name: 'DeckCoreAppSwitcher' })

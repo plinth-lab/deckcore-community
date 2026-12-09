@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /** Empty content guidance with optional illustration, descriptive copy and a primary action. */
 import type { Component } from 'vue'
-import { Inbox } from 'lucide-vue-next'
+import { Inbox } from '@lucide/vue'
 import FdButton from './FdButton.vue'
 import { cn } from './lib/utils'
 

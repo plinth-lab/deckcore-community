@@ -65,7 +65,7 @@
 </template>
 
 <script setup lang="ts">
-import { Trash2 } from 'lucide-vue-next'
+import { Trash2 } from '@lucide/vue'
 import { FdButton } from '../../ui'
 import type { CSSProperties } from 'vue'
 import type { FlowDeskField, FlowDeskStructuredRowField } from '../../schema/types'

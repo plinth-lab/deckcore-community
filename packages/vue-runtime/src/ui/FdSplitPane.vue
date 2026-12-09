@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /** Two accessible, keyboard-resizable panels backed by Reka's persistence and bounds. */
 import { SplitterGroup, SplitterPanel, SplitterResizeHandle } from 'reka-ui'
-import { GripHorizontal, GripVertical } from 'lucide-vue-next'
+import { GripHorizontal, GripVertical } from '@lucide/vue'
 import { cn } from './lib/utils'
 
 defineOptions({ name: 'FdSplitPane' })

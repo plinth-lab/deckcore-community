@@ -989,7 +989,27 @@ function handleStructuredRowsKeydown(field: FlowDeskField, event: KeyboardEvent)
 function handleStructuredRowsTextInput(field: FlowDeskField, text: string) { structuredRowsEditorBindings.handleTextInput(field, text) }
 function undoStructuredRows(field: FlowDeskField) { structuredRowsEditorBindings.undo(field) }
 function redoStructuredRows(field: FlowDeskField) { structuredRowsEditorBindings.redo(field) }
-function updateStructuredRowsSelectCell(field: FlowDeskField, row: number, rowField: FlowDeskStructuredRowField, sourceRow: RowRecord, value: unknown) { structuredRowsEditorBindings.updateSelectCell(field, row, rowField, sourceRow, value, normalizeStructuredRowSelectUpdate) }
+function updateStructuredRowsSelectCell(
+  field: FlowDeskField,
+  row: number,
+  rowField: FlowDeskStructuredRowField,
+  sourceRow: RowRecord,
+  value: unknown
+) {
+  structuredRowsEditorBindings.updateSelectCell(
+    field,
+    row,
+    rowField,
+    sourceRow,
+    value,
+    (nextValue, targetRowField, targetRow) =>
+      normalizeStructuredRowSelectUpdate(
+        nextValue,
+        targetRowField,
+        structuredRowOptions(targetRowField, targetRow)
+      )
+  )
+}
 function addStructuredRow(field: FlowDeskField) { structuredRowsEditorBindings.addRow(field) }
 function removeStructuredRow(field: FlowDeskField, row: number) { structuredRowsEditorBindings.removeRow(field, row) }
 function structuredRowDragKey(field: FlowDeskField, row: number) { return structuredRowsEditorBindings.dragKey(field, row) }
@@ -1629,9 +1649,22 @@ const formInitialization = formLifecycle.initialization
 useFormDialogReuseWatcher({
   form: () => props.form,
   visible: () => props.visible,
+  initializing: () => initializingFormValues,
   values,
   fields: allFormFields,
   isArrayField: isArrayValueField,
+  reinitializeStructuredRows: () => {
+    clearRecord(structuredRowsModes)
+    clearRecord(structuredRowsConfigValues)
+    clearRecord(structuredRowsCsvTexts)
+    clearRecord(structuredRowsCsvBaseRows)
+    allFormFields().forEach((field) => {
+      if (field.type !== 'structuredRows') return
+      structuredRowsModes[field.key] = defaultStructuredRowsMode(field)
+      structuredRowsConfigValues[field.key] = initialStructuredRowsConfigValues(field)
+    })
+    scheduleStructuredRowsHydration()
+  },
   request: sandboxedRequestJson,
   nextGeneration: () => ++reuseRequestGeneration,
   currentGeneration: () => reuseRequestGeneration,

@@ -34,6 +34,8 @@ export const vOptionRow: ObjectDirective<HTMLElement, OptionRowBinding | undefin
         event.preventDefault()
         event.stopImmediatePropagation()
         state.binding.select()
+        // Notify enclosing single-select popovers (FdVirtualSelect / FdVirtualTreeSelect) to close.
+        row.dispatchEvent(new CustomEvent('fd-option-selected', { bubbles: true }))
       }
     }
     states.set(element, state)

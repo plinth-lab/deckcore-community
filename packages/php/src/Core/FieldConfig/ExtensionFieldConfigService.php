@@ -149,6 +149,7 @@ class ExtensionFieldConfigService
         return [
             // 列表筛选、编辑表单和保存校验必须使用同一份上下文。
             // 旧配置可能先导入数据库、后补功能声明，不能因此让编辑器丢选项。
+            'scopeKey' => $this->tableName,
             'jsonFields' => $this->availableJsonFields(),
             'groups' => $this->availableGroups(),
         ];
@@ -702,7 +703,9 @@ class ExtensionFieldConfigService
             : [];
         $jsonFields = array_values(array_filter(array_map(function ($parent) {
             return strrchr((string)$parent, '.') === false ? (string)$parent : substr((string)$parent, strrpos((string)$parent, '.') + 1);
-        }, $jsonFields), 'strlen'));
+        }, $jsonFields), function ($field) {
+            return $field !== '' && $field !== 'root';
+        }));
         $jsonField = $jsonFields;
         $mapped['jsonFieldLabel'] = empty($jsonFields) ? '普通字段' : implode(', ', $jsonFields);
         $mapped['statusLabel'] = (int)(isset($mapped['status']) ? $mapped['status'] : 1) === 0 ? '停用' : '正常';
@@ -710,6 +713,7 @@ class ExtensionFieldConfigService
         $mapped['field_label'] = (string)(isset($mapped['field_label']) ? $mapped['field_label'] : '');
         $mapped['field_key'] = $mapped['field_code'];
         $mapped['json_field'] = $jsonField;
+        $mapped['scope_key'] = $this->tableName;
         $mapped['section_key'] = (string)(isset($mapped['section_key']) ? $mapped['section_key'] : '');
         $mapped['section_title'] = (string)(isset($mapped['section_title']) ? $mapped['section_title'] : '');
         return $mapped;

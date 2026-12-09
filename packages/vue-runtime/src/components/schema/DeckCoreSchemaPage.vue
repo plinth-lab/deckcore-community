@@ -366,6 +366,7 @@ import {
 import { flowDeskMessage } from '../../services/flowDeskAlert'
 import { publishActivePageContext } from '../../services/activePageContext'
 import {
+  onPageSchemaInvalidated,
   readCachedPageSchema,
   resolvePageSchemaCacheScope,
   writeCachedPageSchema
@@ -924,7 +925,19 @@ onDeactivated(() => {
   cancelSchemaRequest(true)
 })
 
+const unsubscribeSchemaInvalidation = onPageSchemaInvalidated((invalidatedApi) => {
+  if (invalidatedApi !== props.schemaApi) {
+    return
+  }
+  if (pageActive.value) {
+    void loadSchema()
+  } else {
+    pendingReloadOnActivate = 'schema'
+  }
+})
+
 onUnmounted(() => {
+  unsubscribeSchemaInvalidation()
   componentUnmounted = true
   pageActive.value = false
   pendingReloadOnActivate = 'none'

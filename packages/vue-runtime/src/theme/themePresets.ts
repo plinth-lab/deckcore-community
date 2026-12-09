@@ -1,5 +1,5 @@
 /** DeckCore theme definitions and reactive registration, independent of host business services. */
-import { computed, readonly, shallowRef } from 'vue'
+import { computed, readonly, shallowRef, type ShallowRef } from 'vue'
 
 export type DeckCoreBuiltinThemePreset =
   | 'light'
@@ -210,8 +210,31 @@ export const THEME_PRESET_OPTIONS: ReadonlyArray<DeckCoreResolvedThemePreset> = 
   }
 ]
 
-const externalPresets = new Map<string, DeckCoreResolvedThemePreset>()
-const registryVersion = shallowRef(0)
+interface SharedPresetRegistry {
+  externalPresets: Map<string, DeckCoreResolvedThemePreset>
+  registryVersion: ShallowRef<number>
+}
+
+const SHARED_PRESET_REGISTRY_KEY = Symbol.for('plinth.deckcore.theme.presets.v1')
+
+// Share custom preset registrations across independently bundled packages (e.g. deckcore-ui + deckcore-grid).
+function getSharedPresetRegistry(): SharedPresetRegistry {
+  const host = globalThis as Record<PropertyKey, unknown>
+  const existing = host[SHARED_PRESET_REGISTRY_KEY] as SharedPresetRegistry | undefined
+  if (existing && existing.externalPresets instanceof Map && existing.registryVersion) {
+    return existing
+  }
+  const created: SharedPresetRegistry = {
+    externalPresets: new Map<string, DeckCoreResolvedThemePreset>(),
+    registryVersion: shallowRef(0)
+  }
+  host[SHARED_PRESET_REGISTRY_KEY] = created
+  return created
+}
+
+const sharedPresetRegistry = getSharedPresetRegistry()
+const externalPresets = sharedPresetRegistry.externalPresets
+const registryVersion = sharedPresetRegistry.registryVersion
 
 /** Monotonic reactive version for integrations that cache preset metadata. */
 export const themePresetVersion = readonly(registryVersion)

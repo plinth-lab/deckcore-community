@@ -17,7 +17,7 @@ export interface StructuredRowsHostContext {
   mode: () => 'edit' | 'detail'
   visibleFields: (fields: FlowDeskField[]) => FlowDeskField[]
   configValues: Record<string, Record<string, unknown>>
-  modes: Record<string, 'card' | 'table' | 'json' | 'csv'>
+  modes: Record<string, 'card' | 'table' | 'csv'>
   csvTexts: Record<string, string>
   csvBaseRows: Record<string, RowRecord[]>
   hydratedFields: Record<string, boolean>
@@ -180,7 +180,10 @@ export function useStructuredRowsHost(context: StructuredRowsHostContext) {
       const extra = Array.from({ length: count }, (_, index) => ({
         key: `${context.clipboardPrefix}${index}`, label: '', type: 'text', valueType: 'string', multiline: true
       } as FlowDeskStructuredRowField))
-      layouts[field.key] = { fields: [...display, ...extra], rowCount: Math.max(fixed(field) ? 0 : 10, rows(field).length) }
+      layouts[field.key] = {
+        fields: [...display, ...extra],
+        rowCount: Math.max(fixed(field) ? 0 : storage.resolveEmptyTableRows(field), rows(field).length)
+      }
     })
     return layouts
   })
@@ -209,29 +212,7 @@ export function useStructuredRowsHost(context: StructuredRowsHostContext) {
   }
   function tableFields(field: FlowDeskField) { return gridLayouts.value[field.key]?.fields || model.displayFields(field) }
   function tableRows(field: FlowDeskField) { return storage.tableRows(field, fixed(field)) }
-  function structuredRowsText(field: FlowDeskField) {
-    if (mode(field) === 'json') {
-      if (Object.prototype.hasOwnProperty.call(context.csvTexts, field.key)) {
-        return context.csvTexts[field.key] || ''
-      }
-      const allowedKeys = new Set(model.allFields(field).map((item) => item.key))
-      const cleanRows = rows(field)
-        .filter((row) => storage.hasValue(field, row))
-        .map((row) => {
-          const item: Record<string, unknown> = {}
-          Object.entries(row).forEach(([k, v]) => {
-            if (!k.startsWith(context.clipboardPrefix) && (allowedKeys.size === 0 || allowedKeys.has(k))) {
-              item[k] = v
-            }
-          })
-          return item
-        })
-      const serialized = JSON.stringify(cleanRows, null, 2)
-      context.csvTexts[field.key] = serialized
-      return serialized
-    }
-    return storage.text(field)
-  }
+  function structuredRowsText(field: FlowDeskField) { return storage.text(field) }
   function structuredRowsReady(field: FlowDeskField) { return hydration.isReady(field) }
 
   function renderCost(field: FlowDeskField) {

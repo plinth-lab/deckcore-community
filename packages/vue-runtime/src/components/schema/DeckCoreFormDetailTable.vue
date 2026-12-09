@@ -34,7 +34,7 @@
 </template>
 
 <script setup lang="ts">
-import { Info } from 'lucide-vue-next'
+import { Info } from '@lucide/vue'
 import { FdTooltip } from '../../ui'
 import type { FlowDeskField, FlowDeskFormSection } from '../../schema/types'
 import DeckCoreDetailValue, { type DetailColumn } from './DeckCoreDetailValue.vue'

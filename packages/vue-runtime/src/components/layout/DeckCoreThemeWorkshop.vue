@@ -14,7 +14,7 @@ import {
   ShieldCheck,
   Sun,
   Wand2
-} from 'lucide-vue-next'
+} from '@lucide/vue'
 import { useThemeContrast } from '../../theme/themeContrast'
 import { readFlowDeskBootstrap } from '../../bootstrap'
 import { copyTextOffline } from '../../services/devToolbox'

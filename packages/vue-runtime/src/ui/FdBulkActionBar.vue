@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /** Contextual selection actions with a sticky, keyboard-accessible surface. */
 import type { Component } from 'vue'
-import { CheckSquare, X } from 'lucide-vue-next'
+import { CheckSquare, X } from '@lucide/vue'
 import FdButton from './FdButton.vue'
 import FdTag from './FdTag.vue'
 import { cn } from './lib/utils'

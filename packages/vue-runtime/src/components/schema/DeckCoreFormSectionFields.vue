@@ -109,7 +109,7 @@
 </template>
 
 <script setup lang="ts">
-import { Info } from 'lucide-vue-next'
+import { Info } from '@lucide/vue'
 import { FdInput } from '../../ui'
 import type { Component } from 'vue'
 import type {

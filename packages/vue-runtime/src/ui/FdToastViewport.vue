@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /** Stacked notifications with independent action targets and hover/focus timer control. */
 import { computed, shallowRef, watch } from 'vue'
-import { AlertTriangle, CircleAlert, CircleCheck, Info, Loader2, X } from 'lucide-vue-next'
+import { AlertTriangle, CircleAlert, CircleCheck, Info, Loader2, X } from '@lucide/vue'
 import { cn } from './lib/utils'
 
 defineOptions({ name: 'FdToastViewport' })

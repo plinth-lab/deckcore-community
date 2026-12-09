@@ -262,7 +262,7 @@ class FieldConfigFormSchema
         ];
     }
 
-    private static function optionConfigConfigFields()
+    public static function optionConfigConfigFields()
     {
         return [
             ['key' => 'type', 'label' => '选项分类', 'type' => 'select', 'options' => self::optionConfigTypeOptions(), 'defaultValue' => 'fixed', 'required' => true, 'width' => 140],

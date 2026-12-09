@@ -426,6 +426,10 @@ export interface DeckCoreStructuredRowsConfig {
   presentation?: 'card' | 'table' | 'csv' | 'auto' | string
   csvRole?: 'importExport' | string
   fixedRows?: boolean
+  /** Minimum placeholder rows rendered in table mode when empty or below threshold (default 3). */
+  emptyRows?: number
+  /** Alias for `emptyRows`. */
+  minRows?: number
 }
 
 /** One compact display column inside a form selection table. */

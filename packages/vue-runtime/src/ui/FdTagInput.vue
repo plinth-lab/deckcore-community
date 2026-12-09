@@ -9,7 +9,7 @@ import {
   TagsInputItemText,
   TagsInputRoot
 } from 'reka-ui'
-import { Copy, X } from 'lucide-vue-next'
+import { Copy, X } from '@lucide/vue'
 
 defineOptions({ name: 'FdTagInput' })
 

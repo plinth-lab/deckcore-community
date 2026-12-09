@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /* Sidebar visibility is permission-filtered by the host; this view only handles expansion and selection events. */
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import { ChevronsUpDown, History, KeyRound, LogOut, Palette, Search, SlidersHorizontal } from 'lucide-vue-next'
+import { ChevronsUpDown, History, KeyRound, LogOut, Palette, Search, SlidersHorizontal } from '@lucide/vue'
 import { readFlowDeskBootstrap } from '../../bootstrap'
 import { formatShortcutBinding, GLOBAL_SEARCH_SHORTCUT, isMacPlatform } from '../../services/commandShortcuts'
 import { prewarmChunk } from '../../services/chunkPrewarmer'

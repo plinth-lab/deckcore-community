@@ -5,6 +5,7 @@
 import { computed, ref, watch, type ComputedRef, type Ref } from 'vue'
 import { flowDeskAlert, flowDeskConfirm, flowDeskMessage } from '../services/flowDeskAlert'
 import { FlowDeskApiError, flowDeskErrorMessage, requestEnvelope, requestJson } from '../services/http'
+import { invalidateCachedPageSchemaByApi } from '../services/pageSchemaCache'
 import { downloadActionResult, safeExportFileName, triggerExportDownload } from '../services/schemaPageExport'
 import {
   appendRecordQueryValue,
@@ -589,6 +590,9 @@ export function useDeckCoreSchemaPageActions(options: DeckCoreSchemaPageActionsO
       if (!action) {
         const serverMsg = typeof result.message === 'string' && result.message.trim() ? result.message.trim() : '保存成功'
         flowDeskMessage.success(serverMsg)
+      }
+      if (props.schemaApi.endsWith('/formExtSchema')) {
+        invalidateCachedPageSchemaByApi(props.schemaApi.replace(/\/formExtSchema$/, '/schema'))
       }
       shouldReloadList = Boolean((!action || action.reload || actionResponse.reload === true) && schema.value?.api.list)
       activeAction.value = undefined

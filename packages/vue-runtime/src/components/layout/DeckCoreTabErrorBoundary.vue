@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onErrorCaptured, shallowRef, watch } from 'vue'
-import { AlertTriangle, Check, Copy, RotateCw } from 'lucide-vue-next'
+import { AlertTriangle, Check, Copy, RotateCw } from '@lucide/vue'
 import { FdButton, useFlowDeskLocale } from '../../ui'
 import { copyTextOffline } from '../../services/devToolbox'
 import { flowDeskToast } from '../../services/flowDeskAlert'

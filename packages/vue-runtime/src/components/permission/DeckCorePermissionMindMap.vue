@@ -29,7 +29,7 @@ import {
   ShieldCheck,
   Sparkles,
   UserCheck
-} from 'lucide-vue-next'
+} from '@lucide/vue'
 import { FdButton, FdInput, FdSelect, FdSwitch } from '../../ui'
 import {
   buildDefaultCollapsedIds,

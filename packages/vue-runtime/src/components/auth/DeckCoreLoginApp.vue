@@ -20,7 +20,7 @@ import {
   Sparkles,
   User,
   X
-} from 'lucide-vue-next'
+} from '@lucide/vue'
 import { requestJson } from '../../services/http'
 import { flowDeskMessage } from '../../services/flowDeskAlert'
 import {

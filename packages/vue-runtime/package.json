@@ -37,7 +37,7 @@
     "dayjs": "1.11.21",
     "dompurify": "^3.4.11",
     "echarts": "6.1.0",
-    "lucide-vue-next": "^1.0.0",
+    "@lucide/vue": "^1.87.0",
     "reka-ui": "^2.12.0",
     "tailwind-merge": "^3.7.3",
     "typescript": "^5.9.3",

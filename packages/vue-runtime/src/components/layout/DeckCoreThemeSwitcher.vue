@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /** Compact theme picker; uses the same runtime and persisted contract as the full workshop. */
 import { computed, shallowRef } from 'vue'
-import { ArrowRight, Check, Moon, Palette, RotateCcw, SlidersHorizontal, Sun } from 'lucide-vue-next'
+import { ArrowRight, Check, Moon, Palette, RotateCcw, SlidersHorizontal, Sun } from '@lucide/vue'
 import {
   BRAND_COLOR_PRESETS,
   DARK_TEXT_BRIGHTNESS_MAX,

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, shallowRef, useId, watch } from 'vue'
-import { AlertCircle, ArrowRight, Eye, EyeOff, KeyRound, ShieldCheck } from 'lucide-vue-next'
+import { AlertCircle, ArrowRight, Eye, EyeOff, KeyRound, ShieldCheck } from '@lucide/vue'
 import { FdButton, FdCheckbox, FdInput, FdSpinner, useFlowDeskLocale } from '../../ui'
 import {
   attemptFeishuInAppLogin, createOAuthState, isFeishuClient, sanitizeAuthRedirect,

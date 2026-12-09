@@ -287,7 +287,11 @@ class FieldConfigPayloadNormalizer
     {
         $optionRules = $this->normalizeRuleRows(DataValue::value($data, 'option_filter_rules', []));
         $visibilityRules = $this->normalizeRuleRows(DataValue::value($data, 'field_visibility_rules', []));
-        if (empty($optionRules) && empty($visibilityRules) && DataValue::value($data, 'linkage_rules', []) !== []) {
+        if (
+            !array_key_exists('option_filter_rules', $data)
+            && !array_key_exists('field_visibility_rules', $data)
+            && DataValue::value($data, 'linkage_rules', []) !== []
+        ) {
             return $this->normalizeRuleRows(DataValue::value($data, 'linkage_rules', []));
         }
 

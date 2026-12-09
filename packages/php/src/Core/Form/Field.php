@@ -795,12 +795,35 @@ class Field
             $fields = [];
         }
         $fields = $this->normalizeStructuredFields($fields);
+        $existing = isset($this->schema['structuredRows']) && is_array($this->schema['structuredRows'])
+            ? $this->schema['structuredRows']
+            : [];
         $this->schema['structuredRows'] = array_merge([
             'format' => 'csv',
             'storage' => 'jsonRecord',
             'fields' => array_values($fields),
-        ], $options);
+        ], $existing, $options);
         $this->schema['structuredRows']['fields'] = array_values($fields);
+        return $this;
+    }
+
+    /**
+     * 设置结构化表格无内容时的默认占位行数（前端默认 3 行）。
+     *
+     * @param int $count 非负整数，0 表示无内容时不自动补占位行。
+     * @return $this
+     */
+    public function emptyRows($count)
+    {
+        $normalized = max(0, (int)$count);
+        if (!isset($this->schema['structuredRows']) || !is_array($this->schema['structuredRows'])) {
+            $this->schema['structuredRows'] = [
+                'format' => 'csv',
+                'storage' => 'jsonRecord',
+                'fields' => [],
+            ];
+        }
+        $this->schema['structuredRows']['emptyRows'] = $normalized;
         return $this;
     }
 

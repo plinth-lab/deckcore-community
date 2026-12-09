@@ -4,7 +4,7 @@
  * filter/column/sort restoration and view management.
  */
 import { computed, shallowRef, watch } from 'vue'
-import { Bookmark, Copy, MoreHorizontal, Plus, RotateCcw, Star, Trash2 } from 'lucide-vue-next'
+import { Bookmark, Copy, MoreHorizontal, Plus, RotateCcw, Star, Trash2 } from '@lucide/vue'
 import { FdButton, FdInput, FdPopover } from '../../ui'
 import type { FlowDeskSavedView } from '../../services/savedViews'
 

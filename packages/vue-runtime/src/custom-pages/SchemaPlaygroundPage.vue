@@ -6,7 +6,7 @@
  * 右侧由真实的 `DeckCoreSchemaPage` 沙盒模式实时渲染列表、报表、表单联动与多端富文本场景。
  */
 import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
-import { Check, CheckCircle2, ChevronDown, Copy, Download, FolderOpen, Play, RotateCcw, Search, Sparkles, Wand2, X } from 'lucide-vue-next'
+import { Check, CheckCircle2, ChevronDown, Copy, Download, FolderOpen, Play, RotateCcw, Search, Sparkles, Wand2, X } from '@lucide/vue'
 import { readFlowDeskBootstrap } from '../bootstrap'
 import DeckCoreTabErrorBoundary from '../components/layout/DeckCoreTabErrorBoundary.vue'
 import type { FlowDeskPageSchema } from '../schema/types'

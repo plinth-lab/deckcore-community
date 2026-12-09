@@ -2,7 +2,7 @@
 /** 日期选择器：保留单日期行为，按需增加完整日范围、范围高亮与快捷项。 */
 import { computed, shallowRef, useAttrs, watch, type CSSProperties } from 'vue'
 import { PopoverContent, PopoverPortal, PopoverRoot, PopoverTrigger } from 'reka-ui'
-import { Calendar, ChevronLeft, ChevronRight, X } from 'lucide-vue-next'
+import { Calendar, ChevronLeft, ChevronRight, X } from '@lucide/vue'
 import { cn } from './lib/utils'
 import { useFdOverlayLayer } from './lib/overlayLayer'
 import { buildDefaultDateRangePresets, type FdDatePresetKey } from './lib/datePresets'

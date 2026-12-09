@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /** Audit timeline with per-event expansion and a shared changed-fields filter. */
 import { computed, shallowRef } from 'vue'
-import { ChevronDown, ChevronRight, History } from 'lucide-vue-next'
+import { ChevronDown, ChevronRight, History } from '@lucide/vue'
 import { FdButton, FdTag } from '../../ui'
 import {
   computeFieldDiffs,

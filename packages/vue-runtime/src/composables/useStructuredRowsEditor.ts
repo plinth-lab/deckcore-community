@@ -101,10 +101,18 @@ export function useStructuredRowsEditor(context: StructuredRowsEditorContext) {
     context.editingCells[field.key] = cellKey(row, fieldKey)
     context.nextTick(() => {
       const root = document.querySelector<HTMLElement>(`[data-fd-structured-key="${context.cssEscape(field.key)}"]`)
+      const cellEl = root?.querySelector<HTMLElement>(`[data-fd-structured-cell="${context.cssEscape(cellKey(row, fieldKey))}"]`)
       const input = root?.querySelector<HTMLElement>(`[name="${context.cssEscape(context.inputName(field.key, row, fieldKey))}"]`)
       input?.focus()
       if (initialText !== undefined && !isSelect && (input instanceof HTMLInputElement || input instanceof HTMLTextAreaElement)) {
         input.setSelectionRange(input.value.length, input.value.length)
+      }
+      if (isSelect) {
+        const trigger = (input?.getAttribute('role') === 'combobox' ? input : null)
+          || cellEl?.querySelector<HTMLElement>('button[role="combobox"], [role="combobox"], .fd-form-virtual-tree-select__reference')
+        if (trigger && trigger.getAttribute('aria-expanded') !== 'true') {
+          trigger.click()
+        }
       }
       if (input?.getAttribute('role') === 'combobox') {
         if (initialText !== undefined && isSelect && input instanceof HTMLInputElement) {

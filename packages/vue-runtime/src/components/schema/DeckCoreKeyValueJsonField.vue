@@ -9,7 +9,7 @@
  *   so nested structures are never corrupted or flattened unintentionally.
  */
 import { computed, ref, watch } from 'vue'
-import { Plus, Trash2 } from 'lucide-vue-next'
+import { Plus, Trash2 } from '@lucide/vue'
 import { FdButton, FdInput, FdRadioGroup, FdSwitch, FdVirtualSelect } from '../../ui'
 import DeckCoreJsonEditor from './DeckCoreJsonEditor.vue'
 

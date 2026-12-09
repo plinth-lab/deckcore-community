@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /** Explicitly refreshed DevToolbox diagnostics with offline bundle copying. */
 import { shallowRef } from 'vue'
-import { Activity, Copy, RefreshCw, Trash2 } from 'lucide-vue-next'
+import { Activity, Copy, RefreshCw, Trash2 } from '@lucide/vue'
 import { FdButton, FdTag } from '../../ui'
 import { copyTextOffline } from '../../services/devToolbox'
 import {

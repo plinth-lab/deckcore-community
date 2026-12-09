@@ -4,7 +4,7 @@
  * live syntax & structural validation, one-click pretty/minify/copy, and Tab indentation.
  */
 import { computed, ref, watch } from 'vue'
-import { Check, Copy, Minimize2, Sparkles } from 'lucide-vue-next'
+import { Check, Copy, Minimize2, Sparkles } from '@lucide/vue'
 import { FdButton } from '../../ui'
 
 const props = withDefaults(defineProps<{

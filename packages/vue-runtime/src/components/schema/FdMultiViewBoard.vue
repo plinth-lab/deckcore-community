@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /** Present schema rows as cards or Kanban lanes; delegate record selection and actions to the host. */
 import { computed } from 'vue'
-import { ArrowUpRight, Inbox, LayoutGrid } from 'lucide-vue-next'
+import { ArrowUpRight, Inbox, LayoutGrid } from '@lucide/vue'
 import { FdButton, FdTag } from '../../ui'
 import { groupRowsForKanban } from '../../services/gridCommercialKit'
 

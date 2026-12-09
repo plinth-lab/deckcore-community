@@ -70,6 +70,9 @@ export interface VisibleSelectDisplayItems<T extends SelectDisplayItem = SelectD
 
 /** Return all leaf options while preserving declaration order. */
 export function flattenOptions(options: FlowDeskOption[] = []): FlowDeskOption[] {
+  if (!Array.isArray(options)) {
+    return []
+  }
   return options.flatMap((option) => option.children?.length ? flattenOptions(option.children) : [option])
 }
 
@@ -280,6 +283,9 @@ export function normalizeTreeSelectValues(value: unknown, options: FlowDeskOptio
  */
 function groupLeavesByValue(options: FlowDeskOption[]): Map<string, FlowDeskOption[]> {
   const index = new Map<string, FlowDeskOption[]>()
+  if (!Array.isArray(options)) {
+    return index
+  }
   options.forEach((option) => {
     if (option.children?.length) {
       index.set(String(option.value), flattenOptions(option.children))

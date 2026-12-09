@@ -491,7 +491,7 @@
 
 <script setup lang="ts">
 import { computed, defineAsyncComponent, nextTick } from 'vue'
-import { Copy, HelpCircle } from 'lucide-vue-next'
+import { Copy, HelpCircle } from '@lucide/vue'
 import { FdButton, FdCheckbox, FdDatePicker, FdInput, FdSwitch, FdTooltip, FdVirtualSelect, FdVirtualTreeSelect } from '../../ui'
 import { vOptionRow } from '../../directives/optionRow'
 import type { FlowDeskField, FlowDeskOption } from '../../schema/types'

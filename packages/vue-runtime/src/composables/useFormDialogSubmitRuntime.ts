@@ -1,4 +1,5 @@
-import type { FlowDeskField } from '../schema/types'
+import type { FlowDeskField, FlowDeskStructuredRowField } from '../schema/types'
+import { matchesRule } from '../services/formRules'
 import type { RowRecord } from '../services/structuredRows'
 import { delimitedTextToRows, rowsToCsvText, rowsToStorageRecord, storageRecordToRows } from '../services/structuredRows'
 import { useFormPayload } from './useFormPayload'
@@ -66,21 +67,49 @@ export function useFormDialogSubmitRuntime(context: FormDialogSubmitRuntimeConte
     return stableDiffText(diff.comparisonValue(field, diff.normalizeValue(field, value)))
   }
 
+  function initialConfigForStructuredRows(field: FlowDeskField, rows: RowRecord[]): Record<string, unknown> {
+    const configFields = field.structuredRows?.configFields || []
+    return configFields.reduce<Record<string, unknown>>((config, configField) => {
+      const firstRowValue = rows.find(row => !context.isEmpty(row[configField.key]))?.[configField.key]
+      config[configField.key] = firstRowValue ?? configField.defaultValue ?? ''
+      return config
+    }, {})
+  }
+
+  function cleanInitialStructuredRow(
+    field: FlowDeskField,
+    row: RowRecord,
+    initialConfig: Record<string, unknown>,
+    fields: FlowDeskStructuredRowField[]
+  ): RowRecord {
+    const next = { ...row }
+    const baseValues = { ...(context.initialValues() || {}), ...initialConfig, ...next }
+    fields.forEach((rowField) => {
+      if (rowField.clearWhenHidden !== false && rowField.visibleWhen && !matchesRule(rowField.visibleWhen, baseValues)) {
+        delete next[rowField.key]
+      }
+    })
+    return (field.structuredRows?.configFields || []).length > 0 ? { ...next, ...initialConfig } : next
+  }
+
   function initialValueForDiff(field: FlowDeskField) {
     const initialValue = context.initialValues()?.[field.key]
     if (field.type !== 'structuredRows') return initialValue
-    const fields = context.structuredRowsAllFields(field)
+    const fields = context.structuredRowsAllFields(field) as unknown as FlowDeskStructuredRowField[]
     const rows = typeof initialValue === 'string'
-      ? delimitedTextToRows(initialValue, fields as any)
+      ? delimitedTextToRows(initialValue, fields)
       : Array.isArray(initialValue)
         ? context.normalizeRows(initialValue as RowRecord[], fields as any)
         : context.isStorageRecord(initialValue)
-          ? storageRecordToRows(initialValue as any, fields as any)
+          ? storageRecordToRows(initialValue as any, fields)
           : []
-    const cleanedRows = rows.map(row => context.injectConfig(field, context.cleanRow(field, row)))
-    if (field.structuredRows?.storage === 'tabText') return rowsToCsvText(cleanedRows, fields as any)
+    // diff 基准必须按初始行自身的 configFields（如 option_config.type / display_option）归一化，
+    // 不能注入用户编辑后的实时 configValues，否则修改顶部配置项会被误判为“无变更”。
+    const initialConfig = initialConfigForStructuredRows(field, rows)
+    const cleanedRows = rows.map(row => cleanInitialStructuredRow(field, row, initialConfig, fields))
+    if (field.structuredRows?.storage === 'tabText') return rowsToCsvText(cleanedRows, fields)
     if (field.structuredRows?.storage === 'rows') return cleanedRows
-    return rowsToStorageRecord(cleanedRows, fields as any, field.structuredRows?.defaults || {})
+    return rowsToStorageRecord(cleanedRows, fields, field.structuredRows?.defaults || {})
   }
 
   const payload = useFormPayload({

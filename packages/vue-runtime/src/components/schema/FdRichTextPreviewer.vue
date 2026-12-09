@@ -4,7 +4,7 @@
  * layout safety linting, and HTML/plain-text inspection.
  */
 import { computed, onBeforeUnmount, onMounted, shallowRef, useTemplateRef, watch } from 'vue'
-import { Check, ChevronDown, ChevronRight, Copy, Maximize2, Minimize2, Minus, Monitor, Printer, RotateCw, ShieldCheck } from 'lucide-vue-next'
+import { Check, ChevronDown, ChevronRight, Copy, Maximize2, Minimize2, Minus, Monitor, Printer, RotateCw, ShieldCheck } from '@lucide/vue'
 import { FdButton, FdInput, FdSelect, FdTag } from '../../ui'
 import {
   buildPreviewSrcdoc,

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
 import { useVirtualizer } from '@tanstack/vue-virtual'
-import { Check, ChevronDown, ChevronRight, Minus } from 'lucide-vue-next'
+import { Check, ChevronDown, ChevronRight, Minus } from '@lucide/vue'
 import { vOptionRow, type OptionRowBinding } from '../../directives/optionRow'
 import type { FlowDeskOption } from '../../schema/types'
 import { FD_SELECT_ALL_VALUE, buildSelectDisplayState, normalizeTreeSelectValues } from '../../services/selectDisplay'

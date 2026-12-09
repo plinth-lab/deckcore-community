@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /** 展示 KPI 数值、趋势与迷你折线，所有色彩来自 FlowDesk 语义 Token。 */
 import { computed } from 'vue'
-import { Minus, TrendingDown, TrendingUp } from 'lucide-vue-next'
+import { Minus, TrendingDown, TrendingUp } from '@lucide/vue'
 import { buildSparklineSvgPath } from './lib/sparkline'
 
 defineOptions({ name: 'FdMetricCard' })

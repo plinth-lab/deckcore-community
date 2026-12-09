@@ -179,11 +179,45 @@ const DARK_TEXT_OVERRIDE_VARS = [
   '--fd-sidebar-text-strong'
 ] as const
 
-const activeThemeState = shallowRef<ResolvedFlowDeskThemeConfig>({ ...DEFAULT_FLOWDESK_THEME })
-let activeBrandCleared = false
-const appliedCustomTokenKeysByTarget = new WeakMap<HTMLElement, Set<string>>()
-const containerThemeStateMap = new WeakMap<HTMLElement, ResolvedFlowDeskThemeConfig>()
-const containerBrandClearedMap = new WeakMap<HTMLElement, boolean>()
+interface SharedThemeRuntimeState {
+  activeThemeState: Ref<ResolvedFlowDeskThemeConfig>
+  activeBrandCleared: boolean
+  appliedCustomTokenKeysByTarget: WeakMap<HTMLElement, Set<string>>
+  containerThemeStateMap: WeakMap<HTMLElement, ResolvedFlowDeskThemeConfig>
+  containerBrandClearedMap: WeakMap<HTMLElement, boolean>
+}
+
+const SHARED_THEME_RUNTIME_KEY = Symbol.for('plinth.deckcore.theme.runtime.v1')
+
+// Share active theme state and container WeakMaps across co-installed DeckCore packages (ui + grid).
+function getSharedThemeRuntimeState(): SharedThemeRuntimeState {
+  const host = globalThis as Record<PropertyKey, unknown>
+  const existing = host[SHARED_THEME_RUNTIME_KEY] as SharedThemeRuntimeState | undefined
+  if (
+    existing &&
+    existing.activeThemeState &&
+    existing.appliedCustomTokenKeysByTarget instanceof WeakMap &&
+    existing.containerThemeStateMap instanceof WeakMap &&
+    existing.containerBrandClearedMap instanceof WeakMap
+  ) {
+    return existing
+  }
+  const created: SharedThemeRuntimeState = {
+    activeThemeState: shallowRef<ResolvedFlowDeskThemeConfig>({ ...DEFAULT_FLOWDESK_THEME }),
+    activeBrandCleared: false,
+    appliedCustomTokenKeysByTarget: new WeakMap<HTMLElement, Set<string>>(),
+    containerThemeStateMap: new WeakMap<HTMLElement, ResolvedFlowDeskThemeConfig>(),
+    containerBrandClearedMap: new WeakMap<HTMLElement, boolean>()
+  }
+  host[SHARED_THEME_RUNTIME_KEY] = created
+  return created
+}
+
+const sharedThemeRuntimeState = getSharedThemeRuntimeState()
+const activeThemeState = sharedThemeRuntimeState.activeThemeState
+const appliedCustomTokenKeysByTarget = sharedThemeRuntimeState.appliedCustomTokenKeysByTarget
+const containerThemeStateMap = sharedThemeRuntimeState.containerThemeStateMap
+const containerBrandClearedMap = sharedThemeRuntimeState.containerBrandClearedMap
 
 /** Returns the isolated theme state previously applied to a non-root container, if any. */
 export function getFlowDeskContainerThemeState(target: HTMLElement): ResolvedFlowDeskThemeConfig | null {
@@ -556,7 +590,7 @@ export function applyFlowDeskTheme(
   const resolved = sanitizeThemeConfig(config)
   if (isGlobalRoot) {
     if ('brandPrimary' in config) {
-      activeBrandCleared = config.brandPrimary === null || config.brandPrimary === ''
+      sharedThemeRuntimeState.activeBrandCleared = config.brandPrimary === null || config.brandPrimary === ''
     }
     activeThemeState.value = resolved
   } else if (el) {
@@ -670,7 +704,7 @@ export function saveStoredFlowDeskTheme(config: FlowDeskThemeConfig): void {
 }
 
 export function clearStoredFlowDeskTheme(): void {
-  activeBrandCleared = false
+  sharedThemeRuntimeState.activeBrandCleared = false
   if (typeof window === 'undefined') return
   try {
     window.localStorage.removeItem(STORAGE_KEY)
@@ -690,7 +724,7 @@ export function patchFlowDeskTheme(
     ? activeThemeState.value
     : (containerThemeStateMap.get(target) || DEFAULT_FLOWDESK_THEME)
   const baseBrandCleared = isGlobalRoot
-    ? activeBrandCleared
+    ? sharedThemeRuntimeState.activeBrandCleared
     : (containerBrandClearedMap.get(target) || false)
   const stored = persist && isGlobalRoot ? loadStoredFlowDeskTheme() : null
   const hasPatchBrand = 'brandPrimary' in patch
@@ -745,7 +779,7 @@ export function resolveInitialFlowDeskTheme(bootstrapTheme?: FlowDeskThemeConfig
   const isStoredBrandCleared = Boolean(
     hasExplicitStoredBrand && (stored?.brandPrimary === null || stored?.brandPrimary === '')
   )
-  activeBrandCleared = isStoredBrandCleared
+  sharedThemeRuntimeState.activeBrandCleared = isStoredBrandCleared
   const effectiveBrand = hasExplicitStoredBrand
     ? (stored?.brandPrimary ?? null)
     : bootstrapTheme?.brandPrimary

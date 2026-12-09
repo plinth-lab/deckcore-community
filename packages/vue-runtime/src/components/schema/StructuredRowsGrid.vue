@@ -231,7 +231,7 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, reactive, ref, watch, type CSSProperties } from 'vue'
-import { Maximize2, Minus, Plus, RotateCcw, RotateCw, X } from 'lucide-vue-next'
+import { Maximize2, Minus, Plus, RotateCcw, RotateCw, X } from '@lucide/vue'
 import type { FlowDeskField, FlowDeskStructuredRowField } from '../../schema/types'
 
 type StructuredRow = Record<string, unknown>

@@ -53,11 +53,22 @@ export function useStructuredRowsStorage(context: StructuredRowsStorageContext) 
     return []
   }
 
+  const DEFAULT_EMPTY_TABLE_ROWS = 3
+
+  function resolveEmptyTableRows(field: FlowDeskField): number {
+    const configured = field.structuredRows?.emptyRows ?? field.structuredRows?.minRows
+    if (typeof configured === 'number' && Number.isFinite(configured)) {
+      return Math.max(0, Math.floor(configured))
+    }
+    return DEFAULT_EMPTY_TABLE_ROWS
+  }
+
   function tableRows(field: FlowDeskField, fixed: boolean) {
     const src = rows(field)
-    if (fixed || src.length >= 10) return src
+    const minRows = resolveEmptyTableRows(field)
+    if (fixed || src.length >= minRows) return src
     const nextRows = src.slice()
-    for (let index = nextRows.length; index < 10; index += 1) nextRows.push(blankRow(field))
+    for (let index = nextRows.length; index < minRows; index += 1) nextRows.push(blankRow(field))
     return nextRows
   }
 
@@ -110,6 +121,7 @@ export function useStructuredRowsStorage(context: StructuredRowsStorageContext) 
   return {
     emptyRow,
     blankRow,
+    resolveEmptyTableRows,
     rows,
     tableRows,
     text,

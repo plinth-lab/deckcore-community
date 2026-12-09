@@ -2,7 +2,7 @@
 /** Virtual spreadsheet preview with filtering, indexed multi-sort and pinned columns. */
 import { computed, onBeforeUnmount, onMounted, reactive, ref, shallowRef, toRaw, watch, type CSSProperties } from 'vue'
 import { FdButton, FdInput, FdSelect } from '../../ui'
-import { Pin } from 'lucide-vue-next'
+import { Pin } from '@lucide/vue'
 import { useFdOverlayLayer } from '../../ui/lib/overlayLayer'
 import {
   createExcelSortKeyCache,

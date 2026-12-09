@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /** Structured row controls and host-action coordination, including validated bulk imports. */
-import { Plus } from 'lucide-vue-next'
+import { ChevronDown, Plus } from '@lucide/vue'
 import { FdButton, FdRadioGroup, FdVirtualSelect, FdVirtualTreeSelect } from '../../ui'
 import { computed, shallowRef, type MaybeRef } from 'vue'
 import { vOptionRow } from '../../directives/optionRow'
@@ -436,9 +436,29 @@ const currentRowField = {} as FlowDeskStructuredRowField
                     <!-- @vue-ignore: vue-tsc loses the slot payload across this SFC boundary. -->
                     <template v-slot:cell="{ field: rowOwner, row: currentRow, rowIndex: currentRowIndex, rowField: currentRowField }">
                       <template v-if="isStructuredRowFieldVisible(field, currentRowField, currentRow) && !isStructuredRowCellEditing(field, currentRowIndex, currentRowField.key)">
-                              <span class="fd-structured-rows__cell-preview" :title="structuredRowsCellPreview(currentRow[currentRowField.key], currentRowField, currentRow)">
-                                {{ structuredRowsCellPreview(currentRow[currentRowField.key], currentRowField, currentRow) || ' ' }}
-                              </span>
+                        <div
+                          class="fd-structured-rows__cell-preview"
+                          :class="{
+                            'fd-structured-rows__cell-preview--select': isStructuredRowSelect(currentRowField, currentRow) || isStructuredRowTreeSelect(currentRowField, currentRow),
+                            'is-disabled': structuredRowFieldDisabled(field, currentRowField)
+                          }"
+                          :title="structuredRowsCellPreview(currentRow[currentRowField.key], currentRowField, currentRow)"
+                        >
+                          <span class="fd-structured-rows__cell-preview-text">
+                            {{ structuredRowsCellPreview(currentRow[currentRowField.key], currentRowField, currentRow) || ' ' }}
+                          </span>
+                          <button
+                            v-if="(isStructuredRowSelect(currentRowField, currentRow) || isStructuredRowTreeSelect(currentRowField, currentRow)) && !structuredRowFieldDisabled(field, currentRowField)"
+                            type="button"
+                            class="fd-structured-rows__cell-trigger"
+                            tabindex="-1"
+                            :aria-label="`展开${currentRowField.label || currentRowField.key}选项`"
+                            @pointerdown.stop
+                            @click.stop.prevent="structuredRowsGridActions.startCellEdit(field, currentRowIndex, currentRowField.key)"
+                          >
+                            <ChevronDown :size="13" aria-hidden="true" />
+                          </button>
+                        </div>
                       </template>
                     </template>
                     <!-- @vue-ignore: vue-tsc loses the slot payload across this SFC boundary. -->

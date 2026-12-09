@@ -13,7 +13,7 @@ import {
   SelectValue,
   SelectViewport
 } from 'reka-ui'
-import { Check, ChevronDown, X } from 'lucide-vue-next'
+import { Check, ChevronDown, X } from '@lucide/vue'
 import { useFdOverlayLayer } from './lib/overlayLayer'
 import { cn } from './lib/utils'
 

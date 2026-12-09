@@ -251,6 +251,18 @@ export function writeCachedPageSchema(
   return serialized
 }
 
+type SchemaInvalidationListener = (schemaApi: string) => void
+
+const invalidationListeners = new Set<SchemaInvalidationListener>()
+
+/** Subscribe to schema invalidation notifications (e.g. when formExt mutates a resource's schema). */
+export function onPageSchemaInvalidated(listener: SchemaInvalidationListener): () => void {
+  invalidationListeners.add(listener)
+  return () => {
+    invalidationListeners.delete(listener)
+  }
+}
+
 /** Remove one cached page schema entry (used when a page explicitly invalidates its schema). */
 export function invalidateCachedPageSchema(scope: PageSchemaCacheScope, schemaApi: string) {
   const key = buildPageSchemaCacheKey(scope, schemaApi)
@@ -268,6 +280,49 @@ export function invalidateCachedPageSchema(scope: PageSchemaCacheScope, schemaAp
   } catch {
     // Ignore storage removal errors.
   }
+}
+
+/**
+ * Invalidate every cached scope entry matching `schemaApi` and notify active pages.
+ *
+ * Called after `formExt` saves, imports, reorders, or toggles a field so already-open
+ * business tabs refresh their form/table schema without requiring a full browser reload.
+ */
+export function invalidateCachedPageSchemaByApi(schemaApi: string) {
+  const normalizedApi = String(schemaApi || '').trim()
+  if (!normalizedApi) {
+    return
+  }
+  const suffix = `|${normalizedApi}`
+  for (const key of Array.from(memoryCache.keys())) {
+    if (key.endsWith(suffix)) {
+      memoryCache.delete(key)
+    }
+  }
+  const storage = safeSessionStorage()
+  if (storage) {
+    try {
+      const index = readStorageIndex(storage)
+      const kept: string[] = []
+      for (const key of index) {
+        if (key.endsWith(suffix)) {
+          storage.removeItem(key)
+        } else {
+          kept.push(key)
+        }
+      }
+      writeStorageIndex(storage, kept)
+    } catch {
+      // Ignore storage removal errors.
+    }
+  }
+  invalidationListeners.forEach((listener) => {
+    try {
+      listener(normalizedApi)
+    } catch {
+      // Isolate subscriber errors so all tabs receive invalidation.
+    }
+  })
 }
 
 /** Clear all SWR cached page schemas in memory and sessionStorage (primarily for tests/logout). */

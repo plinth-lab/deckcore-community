@@ -11,7 +11,7 @@ import {
   AlertDialogTitle,
   VisuallyHidden
 } from 'reka-ui'
-import { AlertTriangle, CircleAlert, CircleCheck, HelpCircle, Info } from 'lucide-vue-next'
+import { AlertTriangle, CircleAlert, CircleCheck, HelpCircle, Info } from '@lucide/vue'
 import { copyTextOffline } from './lib/clipboard'
 import { cn } from './lib/utils'
 

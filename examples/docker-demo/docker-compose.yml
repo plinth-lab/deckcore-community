@@ -1,0 +1,26 @@
+services:
+  api:
+    build:
+      context: ../../packages/go
+      dockerfile: ../../examples/docker-demo/Dockerfile.api
+    ports:
+      - "8088:8088"
+    environment:
+      - ADDR=:8088
+    restart: unless-stopped
+
+  taskd:
+    build:
+      context: ../../../deckcore-taskd
+      dockerfile: ../deckcore/examples/docker-demo/Dockerfile.taskd
+    ports:
+      - "8090:8090"
+    environment:
+      - TASKD_ADDR=:8090
+      - TASKD_DRIVER=file
+    volumes:
+      - taskd_data:/data
+    restart: unless-stopped
+
+volumes:
+  taskd_data:

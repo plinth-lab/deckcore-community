@@ -6,7 +6,7 @@
  * 灯箱缩放、CodeMirror JSON 查看器、KPI Sparkline 卡片、批量标签、Cron 与范围日期。
  */
 import { computed, shallowRef } from 'vue'
-import { Check, Layers, RotateCcw, Sparkles, Trash2 } from 'lucide-vue-next'
+import { Check, Layers, RotateCcw, Sparkles, Trash2 } from '@lucide/vue'
 import {
   createFilterGroup,
   createFilterRule,

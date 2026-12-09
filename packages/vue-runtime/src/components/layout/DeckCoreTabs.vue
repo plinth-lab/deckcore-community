@@ -66,7 +66,7 @@
 <script setup lang="ts">
 /* Tabs shrink uniformly by width tier (full -> 双字... -> 双字. -> 单.) and scroll horizontally when ultra-crowded. */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { X } from 'lucide-vue-next'
+import { X } from '@lucide/vue'
 import type { FlowDeskTabItem } from './types'
 
 type TabShrinkTier = 'full' | 'two-ellipsis' | 'two-dot' | 'one-dot'

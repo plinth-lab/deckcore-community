@@ -1,5 +1,5 @@
 /** Render virtual table headers, selectable rows, and typed cells using the shared table capabilities. */
-import { ChevronDown, Info, Pencil } from 'lucide-vue-next'
+import { ChevronDown, Info, Pencil } from '@lucide/vue'
 import type { Component, ComputedRef, Ref } from 'vue'
 import {
   computed,

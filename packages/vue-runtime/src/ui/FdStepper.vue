@@ -10,7 +10,7 @@ import {
   StepperDescription,
   StepperSeparator
 } from 'reka-ui'
-import { Check } from 'lucide-vue-next'
+import { Check } from '@lucide/vue'
 import { cn } from './lib/utils'
 
 defineOptions({ name: 'FdStepper' })

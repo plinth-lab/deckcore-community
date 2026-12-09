@@ -4,7 +4,7 @@
  * Posts to the host-provided changePasswordApi and surfaces password strength rules clearly.
  */
 import { computed, ref, watch } from 'vue'
-import { CheckCircle2, Eye, EyeOff, KeyRound, ShieldAlert, X } from 'lucide-vue-next'
+import { CheckCircle2, Eye, EyeOff, KeyRound, ShieldAlert, X } from '@lucide/vue'
 import { requestJson } from '../../services/http'
 import { flowDeskMessage } from '../../services/flowDeskAlert'
 

@@ -36,7 +36,7 @@ function flowDeskUiPackageManifestPlugin(): Plugin {
         peerDependencies: {
           vue: '^3.5.0',
           'reka-ui': '^2.12.0',
-          'lucide-vue-next': '^1.0.0',
+          '@lucide/vue': '^1.87.0',
           '@tanstack/vue-virtual': '^3.13.0',
           codemirror: '^6.0.0',
           '@codemirror/state': '^6.0.0',
@@ -75,7 +75,7 @@ export default defineConfig({
       external: [
         'vue',
         'reka-ui',
-        'lucide-vue-next',
+        '@lucide/vue',
         '@tanstack/vue-virtual',
         'codemirror',
         '@codemirror/state',
@@ -88,7 +88,7 @@ export default defineConfig({
         globals: {
           vue: 'Vue',
           'reka-ui': 'RekaUI',
-          'lucide-vue-next': 'LucideVueNext',
+          '@lucide/vue': 'LucideVue',
           '@tanstack/vue-virtual': 'TanStackVueVirtual',
           codemirror: 'CodeMirror'
         }

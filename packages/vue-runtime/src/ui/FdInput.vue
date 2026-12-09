@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, shallowRef, useAttrs, useTemplateRef } from 'vue'
 import { cva, type VariantProps } from 'class-variance-authority'
-import { X } from 'lucide-vue-next'
+import { X } from '@lucide/vue'
 import { cn } from './lib/utils'
 
 defineOptions({

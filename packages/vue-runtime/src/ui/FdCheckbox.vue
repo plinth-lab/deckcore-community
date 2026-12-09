@@ -2,7 +2,7 @@
 /** Accessible tri-state checkbox supporting checked, unchecked, and indeterminate values. */
 import { computed, useAttrs } from 'vue'
 import { CheckboxIndicator, CheckboxRoot } from 'reka-ui'
-import { Check, Minus } from 'lucide-vue-next'
+import { Check, Minus } from '@lucide/vue'
 import { cn } from './lib/utils'
 
 defineOptions({
