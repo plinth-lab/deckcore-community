@@ -2,71 +2,67 @@
 
 [简体中文](./README.md) | **English**
 
-> **Zero-Frontend-Code Enterprise Admin & Reporting Kernel for PHP 7.2 ~ 8.5 + Vue 3 (MIT License)**
+> **Turnkey Enterprise Admin & Reporting Kernel (MIT License · Free for Commercial Use)**
 >
-> Declare Filters, Tables, Forms, Actions, and Multi-Metric Reports in pure PHP—get a full high-density Vue 3 admin console with RBAC deny-first permissions, multi-DB migrations, Excel-grade virtual grid, and 14-theme `WeakMap` multi-container isolation.
+> Ship a production-grade operations console without a dedicated frontend team. Connect your existing database and go live — ships out of the box with RBAC permissions, 100k-row Excel-grade grids, online custom fields (zero redeploy), 100k-option virtual selectors, and 14 light/dark themes across **PHP 7.2 ~ 8.5**.
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-amber.svg)](./LICENSE)
 [![PHP](https://img.shields.io/badge/PHP-7.2%20~%208.5-777bb4.svg)](https://www.php.net/)
 [![Vue 3](https://img.shields.io/badge/Vue-3.5%2B-42b883.svg)](https://vuejs.org/)
 
-- **Official Website & Docs**: https://plinth-lab.com/
-- **Full-Stack Live Demo**: https://demo.plinth-lab.com/
-- **Industry Live Sandboxes**: [Control Hub](https://hub.plinth-lab.com/) · [Global UA & Publishing](https://ua.plinth-lab.com/) · [Game LiveOps](https://game.plinth-lab.com/)
-- **Companion Open-Source Repos**:
-  - [plinth-lab/deckcore-ui](https://github.com/plinth-lab/deckcore-ui) — `@plinth-lab/deckcore-ui` Vue 3 UI Primitives & `WeakMap` Theme Engine (MIT)
-  - [plinth-lab/deckcore-grid](https://github.com/plinth-lab/deckcore-grid) — `@plinth-lab/deckcore-grid` 100k-Row Excel Virtual Grid & 100k-Option Virtual Selectors (MIT)
-  - [plinth-lab/taskd](https://github.com/plinth-lab/taskd) — Zero-Swoole Single-Binary Go Async Job & Cron Engine (MIT)
-- **Community QQ Group**: `1134554599` · **Contact**: `contact@plinth-lab.com`
+- **Website & Docs**: https://plinth-lab.com/
+- **Live Full-Stack Demo**: https://demo.plinth-lab.com/
+- **Turnkey Industry Sandboxes**: [Control Hub](https://hub.plinth-lab.com/) · [UA Publishing Console](https://ua.plinth-lab.com/) · [Game LiveOps Console](https://game.plinth-lab.com/)
+- **MIT Open-Source Ecosystem**:
+  - [plinth-lab/deckcore-community](https://github.com/plinth-lab/deckcore-community) — Turnkey PHP + Vue 3 Admin Kernel (this repo)
+  - [plinth-lab/deckcore-ui](https://github.com/plinth-lab/deckcore-ui) — `@plinth-lab/deckcore-ui` Vue 3 UI Primitives & `WeakMap` Multi-Container Theme Engine
+  - [plinth-lab/deckcore-grid](https://github.com/plinth-lab/deckcore-grid) — `@plinth-lab/deckcore-grid` 100k-Row Excel-Grade Virtual Grid & TypedArray Sorter
+  - [plinth-lab/taskd](https://github.com/plinth-lab/taskd) — Zero-Swoole Single-Binary Go Async Job Queue & Cron Scheduler
+  - [plinth-lab/deckcore-mcp](https://github.com/plinth-lab/deckcore-mcp) — `@plinth-lab/deckcore-mcp` AI-Ready Local MCP Server & CLI
 
 ---
 
-## Included in Community Edition (MIT)
+## What Comes Out of the Box (MIT)
 
-- **PHP 7.2 ~ 8.5 Zero-Framework Core (`packages/php/`)**:
-  - Fluent Schema DSL (`DeckCore::page()`, `PageFilterBuilder`, `PageTableBuilder`, `PageFormBuilder`, `PageActionBuilder`)
-  - Multi-DB Migration Engine (`MySQL 5.6+` / `PostgreSQL 11+` / `SQLite 3`) with custom `tablePrefix`
-  - Deny-First RBAC (`AccessDecisionService`) + Built-in Auth & `WriteOriginGuard` CSRF/Same-Origin protection
-  - Native Report Engine (dynamic grouping, day/week/month granularity, multiline metric cells, weighted summary rows, streaming columnar NDJSON + incremental gzip)
-  - Drop-in adapters for **Laravel 11+**, **ThinkPHP 8**, **PSR-7**, and plain PHP SAPI
-- **Vue 3 High-Density Runtime (`packages/vue-runtime/`)**:
-  - Schema Page Engine + KeepAlive tab isolation + Permission MindMap + Theme Workshop + Schema Playground
-  - `ExcelPreviewGrid`, `FdDataGrid`, `FdVirtualSelect` (100k virtual options), `FdDatePicker` (day/ISO week/month), 14 built-in light/dark themes
+| Module | Included Ready-to-Use |
+|---|---|
+| **1. Zero-Frontend Operations Admin** | Declare Filters, Tables, Forms, Actions & Detail Sub-tables in pure PHP — full Vue 3 pages render automatically |
+| **2. Online Custom Fields (No Redeploy)** | Add/reorder custom JSON fields, form groups, and cascading option rules directly inside the admin UI |
+| **3. 100k-Row Excel-Grade Reporting** | Multi-column sorting, drag-range sum/avg/chart, 100k-item virtual selects/trees, ISO week picker, 14 themes |
+| **4. Auth, RBAC & Broad Compatibility** | Deny-first RBAC, `WriteOriginGuard` CSRF defense; supports **PHP 7.2 ~ 8.5** (Laravel 11 / ThinkPHP 5 & 8 / PSR-7) & **MySQL 5.6+ / PostgreSQL 11+ / SQLite 3** |
 
-## Community vs Pro / Enterprise
+---
 
-| Capability | Community (MIT) | Pro (Permanent Buyout) | Enterprise |
+## Edition Comparison (Community vs Pro / Enterprise)
+
+| Capability | Community (MIT) | Pro (Perpetual) | Enterprise |
 |---|---|---|---|
-| PHP 7.2~8.5 Schema Kernel, RBAC, Multi-DB Migrations, Laravel/TP8 | ✅ | ✅ | ✅ |
-| Vue 3 Schema Runtime, 14 Themes, Excel Virtual Grid & 100k Selectors | ✅ | ✅ | ✅ |
-| Dynamic Zero-Code JSON Extension Fields & Subtables | ✅ | ✅ | ✅ |
-| AI Page Copilot (Anomaly Diagnosis) & Controlled Embedded BI | — | ✅ | ✅ |
-| Feishu-Style Embedded Docs Center (Snapshots & Diff Rollback) | — | ✅ | ✅ |
-| Self-Service Data Export Workbench & Visual Task Center UI | — | ✅ | ✅ |
-| Multi-Admin Hub-Spoke SSO Federation & Fiber/Swoole Tenant Isolation | — | — | ✅ |
-| Enterprise Compliance Audit (Legal Hold + SIEM NDJSON Export) & Offline Ed25519 License | — | — | ✅ |
+| PHP 7.2~8.5 Schema Kernel, RBAC, Multi-DB Migrations, Laravel/TP Adapters | ✅ | ✅ | ✅ |
+| Vue 3 Workbench, 14 Themes, 100k-Row Excel Grid & 100k Virtual Selectors | ✅ | ✅ | ✅ |
+| Online Dynamic JSON Fields, Cascading Rules & Structured Sub-tables | ✅ | ✅ | ✅ |
+| AI Page Copilot (Anomaly Diagnosis) & Governed Embedded BI | — | ✅ | ✅ |
+| Built-in Knowledge Doc Center (Tree, Rich Text & Version Diff) | — | ✅ | ✅ |
+| AI Self-Service Data Export Workbench & Visual `taskd` Task Center UI | — | ✅ | ✅ |
+| Multi-Admin Hub-Spoke SSO Federation & Multi-Tenant Coroutine Isolation | — | — | ✅ |
+| Tamper-Evident Compliance Audit (Retention / Legal Hold / SIEM) & Offline Ed25519 Licensing | — | — | ✅ |
 
-See full details & permanent buyout pricing at https://plinth-lab.com/pricing.
+Pricing & commercial licensing: https://plinth-lab.com/pricing
 
 ---
 
-## Quick Start
+## 30-Second Local Quickstart
 
 ```bash
-# Run the zero-dependency SQLite quickstart smoke check
-php examples/sqlite-quickstart/index.php
-
-# Or start local server
+# Zero-dependency SQLite quickstart
 php -S 127.0.0.1:8088 examples/sqlite-quickstart/index.php
 ```
 
 ```bash
-# Build Vue 3 runtime
+# Optional: customize and rebuild Vue 3 runtime
 cd packages/vue-runtime
-npm install
-npm run typecheck && npm run build
+npm install && npm run typecheck && npm run build
 ```
 
 ## License
 
-[MIT](./LICENSE) © 2026 Plinth Lab (磐石工坊)
+[MIT](./LICENSE) © 2026 Plinth Lab
