@@ -15,6 +15,7 @@ class ReportDefinition
     private $contentHeaders = [];
     private $searchAliases = [];
     private $extFields = [];
+    private $metricCompiler = null;
 
     public static function make($key, $title)
     {
@@ -73,6 +74,52 @@ class ReportDefinition
     {
         $this->extFields = array_values($fields);
         return $this;
+    }
+
+    /**
+     * 注册自定义指标聚合编译器，用于纵表 CASE WHEN、bitmap_union_count 等非 sum(a.<field>) 场景。
+     *
+     * 回调签名：fn(string $field, string $aliasedField, ReportDefinition $definition, array $context): string|false|null
+     * - 返回非空字符串：直接使用该 SQL 聚合表达式（若未自带别名则自动补 ` as <field>`）
+     * - 返回 null 或空字符串：回退到默认 `sum(<aliasedField>) <field>`
+     * - 返回 false：跳过主表 SELECT（例如由 secondaryFact 或后置计算补齐）
+     *
+     * @param callable $compiler
+     * @return $this
+     */
+    public function metricCompiler(callable $compiler)
+    {
+        $this->metricCompiler = $compiler;
+        return $this;
+    }
+
+    /**
+     * 编译单个指标的 SQL SELECT 片段。
+     * 仅当 metricCompiler 显式返回 false 时返回 null（跳过主表 SELECT）；
+     * 当 metricCompiler 未设置或返回 null/空字符串时，回退为默认 `sum(<aliasedField>) <field>`。
+     *
+     * @param string $field
+     * @param array $context
+     * @return string|null
+     */
+    public function compileMetricSql($field, array $context = [])
+    {
+        $field = (string)$field;
+        $aliased = $this->aliasField($field);
+        if ($this->metricCompiler !== null) {
+            $compiled = call_user_func($this->metricCompiler, $field, $aliased, $this, $context);
+            if ($compiled === false) {
+                return null;
+            }
+            if (is_string($compiled) && trim($compiled) !== '') {
+                $expr = trim($compiled);
+                if (!preg_match('/\s+(?:as\s+)?[`"]?' . preg_quote($field, '/') . '[`"]?\s*$/i', $expr)) {
+                    $expr .= ' as ' . $field;
+                }
+                return $expr;
+            }
+        }
+        return 'sum(' . $aliased . ') ' . $field;
     }
 
     public function key()

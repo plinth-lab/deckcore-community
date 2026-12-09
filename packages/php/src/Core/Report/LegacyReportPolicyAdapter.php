@@ -222,12 +222,21 @@ class LegacyReportPolicyAdapter
     private function implicitFilters(array $normal, array $config)
     {
         $disabled = $this->disabledFilterKeys($config);
+        $filterSchema = isset($config['filter_schema']) && is_array($config['filter_schema'])
+            ? $config['filter_schema']
+            : [];
+        $dateFilterKey = isset($config['date_filter_key']) && trim((string)$config['date_filter_key']) !== ''
+            ? trim((string)$config['date_filter_key'])
+            : '_recdate';
         $filters = [];
         foreach ($normal as $key => $value) {
             if (in_array($key, ['dimension', 'content', 'page', 'pageSize'], true) || isset($disabled[$key])) {
                 continue;
             }
-            $operator = $key === '_recdate' ? 'between' : (is_array($value) ? 'in' : 'eq');
+            $isRange = $key === $dateFilterKey
+                || $key === '_recdate'
+                || ReportFilterSchema::isRange($key, $filterSchema);
+            $operator = $isRange ? 'between' : (is_array($value) ? 'in' : 'eq');
             $filters[] = [
                 'field' => (string)$key,
                 'operator' => $operator,

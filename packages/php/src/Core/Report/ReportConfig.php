@@ -29,12 +29,42 @@ class ReportConfig
         $config['filter_schema'] = isset($config['filter_schema']) && is_array($config['filter_schema'])
             ? array_values($config['filter_schema'])
             : [];
+        $config['secondary_facts'] = isset($config['secondary_facts']) && is_array($config['secondary_facts'])
+            ? $config['secondary_facts']
+            : [];
+        // 将 secondary_facts 声明的 fields 或 metrics 字符串别名自动纳入 ext_field，避免主表 SQL 误编译 sum(a.<field>)。
+        if (!empty($config['secondary_facts'])) {
+            $extMap = array_flip($config['ext_field']);
+            foreach ($config['secondary_facts'] as $factSpec) {
+                if (!is_array($factSpec)) {
+                    continue;
+                }
+                $factFields = [];
+                if (!empty($factSpec['fields']) && is_array($factSpec['fields'])) {
+                    $factFields = array_merge($factFields, $factSpec['fields']);
+                }
+                if (!empty($factSpec['metrics']) && is_array($factSpec['metrics'])) {
+                    foreach ($factSpec['metrics'] as $metricAlias => $_expr) {
+                        if (is_string($metricAlias) && trim($metricAlias) !== '') {
+                            $factFields[] = $metricAlias;
+                        }
+                    }
+                }
+                foreach ($factFields as $factField) {
+                    $factField = trim((string)$factField);
+                    if ($factField !== '' && !isset($extMap[$factField])) {
+                        $config['ext_field'][] = $factField;
+                        $extMap[$factField] = true;
+                    }
+                }
+            }
+        }
         return $config;
     }
 
     public static function definition(array $config)
     {
-        return ReportDefinition::make(
+        $definition = ReportDefinition::make(
             isset($config['key']) ? $config['key'] : 'flowdesk.report',
             isset($config['title']) ? $config['title'] : 'DeckCore 报表'
         )
@@ -46,6 +76,10 @@ class ReportConfig
             ->contentHeaders($config['content_header'])
             ->searchAliases($config['field_aliases'])
             ->extFields($config['ext_field']);
+        if (isset($config['metric_compiler']) && is_callable($config['metric_compiler'])) {
+            $definition->metricCompiler($config['metric_compiler']);
+        }
+        return $definition;
     }
 
     private static function dimensionHeaders(array $headers)

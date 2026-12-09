@@ -38,7 +38,12 @@ class ReportEngine
             $this->appendContentHeaders($headers, $metricRefs, $contentHeaders[$content]);
         }
 
-        $metricSqlFields = $this->metricSqlFields($metricRefs);
+        $planContext = [
+            'dimensions' => $dimensions,
+            'content' => $content,
+            'params' => $params,
+        ];
+        $metricSqlFields = $this->metricSqlFields($metricRefs, $planContext);
         $headers = $this->compactMetricHeaderKeys($headers);
         $sql = $this->buildSql($dimensionSqlFields, $metricSqlFields, $whereSql, $groupFields);
 
@@ -217,14 +222,17 @@ class ReportEngine
         }
     }
 
-    private function metricSqlFields(array $metricRefs)
+    private function metricSqlFields(array $metricRefs, array $planContext = [])
     {
         $fields = [];
         foreach ($metricRefs as $field => $queryFromMainSource) {
             if (!$queryFromMainSource) {
                 continue;
             }
-            $fields[$field] = 'sum(' . $this->definition->aliasField($field) . ') ' . $field;
+            $compiled = $this->definition->compileMetricSql($field, $planContext);
+            if ($compiled !== null && $compiled !== '') {
+                $fields[$field] = $compiled;
+            }
         }
         return $fields;
     }

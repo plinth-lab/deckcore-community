@@ -218,6 +218,99 @@ class ReportConfigBuilder
     }
 
     /**
+     * 声明主日期筛选字段 key，避免新表必须沿用旧字段 `_recdate`。
+     *
+     * @param string $key 主日期筛选 key（如 reg_date / event_date）。
+     * @return $this
+     */
+    public function dateFilterKey($key)
+    {
+        $key = trim((string)$key);
+        if ($key === '') {
+            throw new \InvalidArgumentException('DeckCore report date filter key must not be empty.');
+        }
+        $this->config['date_filter_key'] = $key;
+        return $this;
+    }
+
+    /**
+     * 声明小时透视配置，支持任意物理小时列名（如 hr / reg_hour），无需硬编码 `_hr`。
+     *
+     * @param bool $enabled 是否启用小时透视。
+     * @param string $columnOrExpr 小时列名或完整 SQL 表达式（含 `.` 或 `(` 时按表达式处理）。
+     * @param string $dimensionKey 透视内部维度 key，默认 `_hr`。
+     * @param int $bucketCount 小时桶数量，默认 24。
+     * @return $this
+     */
+    public function hourPivot($enabled = true, $columnOrExpr = 'hr', $dimensionKey = '_hr', $bucketCount = 24)
+    {
+        $this->config['hour_pivot'] = (bool)$enabled;
+        $columnOrExpr = trim((string)$columnOrExpr);
+        if ($columnOrExpr !== '') {
+            unset($this->config['hour_pivot_expr'], $this->config['hour_pivot_column']);
+            if (strpos($columnOrExpr, '.') !== false || strpos($columnOrExpr, '(') !== false) {
+                $this->config['hour_pivot_expr'] = $columnOrExpr;
+            } else {
+                $this->config['hour_pivot_column'] = $columnOrExpr;
+            }
+        }
+        $dimensionKey = trim((string)$dimensionKey);
+        if ($dimensionKey !== '') {
+            $this->config['hour_pivot_dimension'] = $dimensionKey;
+        }
+        $this->config['hour_pivot_bucket_count'] = max(1, (int)$bucketCount);
+        return $this;
+    }
+
+    /**
+     * 注册自定义指标聚合编译器，用于纵表 CASE WHEN、bitmap_union_count 等场景。
+     *
+     * @param callable $compiler fn(string $field, string $aliasedField, ReportDefinition $def, array $ctx): string|false|null
+     * @return $this
+     */
+    public function metricCompiler(callable $compiler)
+    {
+        $this->config['metric_compiler'] = $compiler;
+        return $this;
+    }
+
+    /**
+     * 声明一个附加事实表（多事实表同维度自动合并，如成本表、至今收入表）。
+     *
+     * @param string $name 附加事实标识（如 cost / now_income）。
+     * @param array $spec 事实表配置：from/joins/metrics/fields/dimension_map/where_builder/extra_where/join_keys/join_mode/conflict/when/transform。
+     * @return $this
+     */
+    public function secondaryFact($name, array $spec)
+    {
+        $name = trim((string)$name);
+        if ($name === '') {
+            throw new \InvalidArgumentException('DeckCore secondary fact name must not be empty.');
+        }
+        if (!isset($this->config['secondary_facts']) || !is_array($this->config['secondary_facts'])) {
+            $this->config['secondary_facts'] = [];
+        }
+        $this->config['secondary_facts'][$name] = $spec;
+        return $this;
+    }
+
+    /**
+     * 批量声明附加事实表。
+     *
+     * @param array $facts name => spec 映射。
+     * @return $this
+     */
+    public function secondaryFacts(array $facts)
+    {
+        foreach ($facts as $name => $spec) {
+            if (is_array($spec)) {
+                $this->secondaryFact($name, $spec);
+            }
+        }
+        return $this;
+    }
+
+    /**
      * @param array $fields DataScope 业务字段到 SQL 字段的映射。
      * @return $this
      */
@@ -241,7 +334,7 @@ class ReportConfigBuilder
             'key', 'title', 'table', 'joins', 'default_date', 'date_filter_key', 'max_date_span_days',
             'dimension_header', 'default_dimensions', 'content', 'content_header', 'default_content',
             'common_header', 'field_aliases', 'ext_field', 'sort_fields', 'skip_where', 'filter_schema',
-            'query_policy', 'data_scope_fields',
+            'query_policy', 'data_scope_fields', 'metric_compiler', 'secondary_facts',
         ];
         if ($key === '' || in_array($key, $reserved, true)) {
             throw new \InvalidArgumentException('DeckCore report reserved config keys cannot be declared through modelOption().');

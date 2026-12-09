@@ -22,6 +22,9 @@ class ReportWhereBuilder
         $filterSchema = isset($config['filter_schema']) && is_array($config['filter_schema'])
             ? $config['filter_schema']
             : [];
+        $dateFilterKey = isset($config['date_filter_key']) && trim((string)$config['date_filter_key']) !== ''
+            ? trim((string)$config['date_filter_key'])
+            : '_recdate';
         $where = [];
         foreach ($normal as $field => $value) {
             if (isset($skip[$field]) || ReportFilterSchema::isQueryDisabled($field, $filterSchema)) {
@@ -29,7 +32,7 @@ class ReportWhereBuilder
             }
             $queryField = ReportFilterSchema::queryField($field, $filterSchema);
             if (is_array($value) && count($value) >= 2
-                && ($field === '_recdate' || ReportFilterSchema::isRange($field, $filterSchema))) {
+                && ($field === $dateFilterKey || $field === '_recdate' || ReportFilterSchema::isRange($field, $filterSchema))) {
                 $where[] = self::aliasField($queryField, $config) . ' between ' . self::sqlString($value[0], $bindings) . ' and ' . self::sqlString($value[1], $bindings);
                 continue;
             }

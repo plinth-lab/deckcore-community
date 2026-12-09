@@ -10,18 +10,59 @@ class ReportHourPivot
         return !empty($config['hour_pivot']);
     }
 
+    /**
+     * 解析小时透视维度 key：优先使用显式配置 `hour_pivot_dimension`，否则自动识别 `reg_hour`，兜底 `_hr`。
+     *
+     * @param array $config
+     * @return string
+     */
+    public static function hourDimensionKey(array $config)
+    {
+        if (isset($config['hour_pivot_dimension']) && trim((string)$config['hour_pivot_dimension']) !== '') {
+            return trim((string)$config['hour_pivot_dimension']);
+        }
+        $dimHeaders = isset($config['dimension_header']) && is_array($config['dimension_header'])
+            ? $config['dimension_header']
+            : [];
+        if (isset($dimHeaders['reg_hour']) && !isset($dimHeaders['_hr'])) {
+            return 'reg_hour';
+        }
+        return '_hr';
+    }
+
+    /**
+     * 解析小时物理列表达式：优先 `hour_pivot_expr`，其次 `hour_pivot_column`，兜底 `<metricAlias>.hr`。
+     *
+     * @param array $config
+     * @param string $metricAlias
+     * @return string
+     */
+    public static function hourSourceExpr(array $config, $metricAlias = 'a')
+    {
+        if (isset($config['hour_pivot_expr']) && trim((string)$config['hour_pivot_expr']) !== '') {
+            return trim((string)$config['hour_pivot_expr']);
+        }
+        if (isset($config['hour_pivot_column']) && trim((string)$config['hour_pivot_column']) !== '') {
+            $col = trim((string)$config['hour_pivot_column']);
+            return strpos($col, '.') !== false ? $col : ($metricAlias . '.' . $col);
+        }
+        return $metricAlias . '.hr';
+    }
+
     public static function configure(array $config, $metricAlias = 'a')
     {
         if (!self::enabled($config)) {
             return $config;
         }
 
-        if (!isset($config['dimension_header']['_hr'])) {
+        $hourKey = self::hourDimensionKey($config);
+        $hourExpr = self::hourSourceExpr($config, $metricAlias);
+        if (!isset($config['dimension_header'][$hourKey])) {
             $config['dimension_header'] = array_merge([
-                '_hr' => ['label' => '小时', 'expr' => $metricAlias . '.hr'],
+                $hourKey => ['label' => '小时', 'expr' => $hourExpr],
             ], $config['dimension_header']);
         }
-        $config['default_dimensions'] = array_values(array_unique(array_merge(['_hr'], isset($config['default_dimensions']) ? $config['default_dimensions'] : [])));
+        $config['default_dimensions'] = array_values(array_unique(array_merge([$hourKey], isset($config['default_dimensions']) ? $config['default_dimensions'] : [])));
         if (!isset($config['field_aliases']) || !is_array($config['field_aliases'])) {
             $config['field_aliases'] = [];
         }
@@ -42,8 +83,9 @@ class ReportHourPivot
 
     public static function normalizeParams(array $normal, array $config)
     {
-        if (self::enabled($config) && !in_array('_hr', $normal['dimension'], true)) {
-            array_unshift($normal['dimension'], '_hr');
+        $hourKey = self::hourDimensionKey($config);
+        if (self::enabled($config) && !in_array($hourKey, $normal['dimension'], true)) {
+            array_unshift($normal['dimension'], $hourKey);
         }
         return $normal;
     }
@@ -53,9 +95,10 @@ class ReportHourPivot
         if (!self::enabled($config)) {
             return $columns;
         }
+        $hourKey = self::hourDimensionKey($config);
         $visible = [];
         foreach ($columns as $column) {
-            if (!isset($column['key']) || $column['key'] !== '_hr') {
+            if (!isset($column['key']) || $column['key'] !== $hourKey) {
                 $visible[] = $column;
             }
         }
@@ -64,19 +107,21 @@ class ReportHourPivot
 
     public static function pivotRows(array $rows, array $context)
     {
-        if (!self::enabled(isset($context['config']) ? $context['config'] : [])) {
+        $config = isset($context['config']) && is_array($context['config']) ? $context['config'] : [];
+        if (!self::enabled($config)) {
             return $rows;
         }
 
+        $hourKey = self::hourDimensionKey($config);
         $result = [];
         foreach ($rows as $row) {
             if (!is_array($row)) {
                 continue;
             }
-            $hour = isset($row['_hr']) ? (int)$row['_hr'] : 0;
+            $hour = isset($row[$hourKey]) ? (int)$row[$hourKey] : 0;
             $keyParts = [];
             foreach ($context['plan']['dimensions'] as $dimension) {
-                if ($dimension === '_hr') {
+                if ($dimension === $hourKey) {
                     continue;
                 }
                 $keyParts[$dimension] = isset($row[$dimension]) ? $row[$dimension] : '';
@@ -92,7 +137,7 @@ class ReportHourPivot
                     }
                     continue;
                 }
-                if ($field === '_hr') {
+                if ($field === $hourKey) {
                     continue;
                 }
                 if (!isset($result[$key][$field])) {
@@ -110,8 +155,9 @@ class ReportHourPivot
         if (!self::enabled($config)) {
             return $rows;
         }
+        $hourKey = self::hourDimensionKey($config);
         foreach ($rows as &$row) {
-            unset($row['_hr']);
+            unset($row[$hourKey]);
         }
         unset($row);
         return $rows;
