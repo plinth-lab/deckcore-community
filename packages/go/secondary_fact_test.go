@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -102,6 +103,78 @@ func TestRunSecondaryFactsConcurrentLeftMergeAndConflicts(t *testing.T) {
 	}
 	if primary[0]["cost"] != 5.0 || primary[0]["note"] != "main" {
 		t.Fatalf("RunSecondaryFacts mutated primary input: %#v", primary[0])
+	}
+}
+
+func TestRunSecondaryFactsLimitsConcurrentQueries(t *testing.T) {
+	const totalFacts = DefaultSecondaryFactMaxConcurrency * 4
+	started := make(chan struct{}, totalFacts)
+	release := make(chan struct{})
+	var running int32
+	var peak int32
+
+	facts := make([]SecondaryFactSpec, totalFacts)
+	for index := range facts {
+		facts[index] = SecondaryFactSpec{
+			Name:     fmt.Sprintf("bounded-%d", index),
+			JoinKeys: []string{"day"},
+			Fields:   []string{"value"},
+			Query: func(context.Context) ([]ReportRow, error) {
+				current := atomic.AddInt32(&running, 1)
+				for {
+					previous := atomic.LoadInt32(&peak)
+					if current <= previous || atomic.CompareAndSwapInt32(&peak, previous, current) {
+						break
+					}
+				}
+				started <- struct{}{}
+				<-release
+				atomic.AddInt32(&running, -1)
+				return []ReportRow{{"day": "2026-01-01", "value": 1.0}}, nil
+			},
+		}
+	}
+
+	done := make(chan error, 1)
+	go func() {
+		_, err := RunSecondaryFacts(context.Background(), nil, facts...)
+		done <- err
+	}()
+
+	startedCount := 0
+	timer := time.NewTimer(2 * time.Second)
+	defer timer.Stop()
+waitForLimit:
+	for startedCount < DefaultSecondaryFactMaxConcurrency {
+		select {
+		case <-started:
+			startedCount++
+		case <-timer.C:
+			break waitForLimit
+		}
+	}
+
+	extraStarted := false
+	if startedCount == DefaultSecondaryFactMaxConcurrency {
+		select {
+		case <-started:
+			extraStarted = true
+		case <-time.After(75 * time.Millisecond):
+		}
+	}
+	close(release)
+
+	if err := <-done; err != nil {
+		t.Fatalf("RunSecondaryFacts returned error: %v", err)
+	}
+	if startedCount != DefaultSecondaryFactMaxConcurrency {
+		t.Fatalf("initial concurrent queries = %d, want %d", startedCount, DefaultSecondaryFactMaxConcurrency)
+	}
+	if extraStarted {
+		t.Fatalf("more than %d queries started before a permit was released", DefaultSecondaryFactMaxConcurrency)
+	}
+	if peak > DefaultSecondaryFactMaxConcurrency {
+		t.Fatalf("peak concurrent queries = %d, want <= %d", peak, DefaultSecondaryFactMaxConcurrency)
 	}
 }
 
@@ -278,6 +351,71 @@ func TestReportQueryCacheHitExpiryBypassAndInvalidate(t *testing.T) {
 	}
 	if value, hit, err := cache.Get(key); err != nil || hit || value != nil {
 		t.Fatalf("Get after Invalidate = (%v, %t, %v), want miss", value, hit, err)
+	}
+}
+
+func TestReportQueryCacheDeepCopiesMutableValues(t *testing.T) {
+	now := time.Unix(1_800_000_000, 0)
+	cache := NewReportQueryCache(time.Minute, 8)
+	cache.now = func() time.Time { return now }
+	key := ReportQueryCacheKey{SQL: "SELECT nested_payload", Scope: "tenant-a"}
+
+	original := map[string]any{
+		"rows": []any{
+			map[string]any{
+				"name": "alice",
+				"tags": []any{"primary"},
+			},
+		},
+	}
+	if err := cache.Set(key, original); err != nil {
+		t.Fatalf("Set returned error: %v", err)
+	}
+	originalRows := original["rows"].([]any)
+	originalRecord := originalRows[0].(map[string]any)
+	originalRecord["name"] = "mutated-after-set"
+	originalRecord["tags"].([]any)[0] = "mutated-tag"
+
+	value, hit, err := cache.Get(key)
+	if err != nil || !hit {
+		t.Fatalf("Get = (hit=%t, err=%v), want hit", hit, err)
+	}
+	cached := value.(map[string]any)
+	cachedRows := cached["rows"].([]any)
+	cachedRecord := cachedRows[0].(map[string]any)
+	if cachedRecord["name"] != "alice" || cachedRecord["tags"].([]any)[0] != "primary" {
+		t.Fatalf("caller mutation polluted cached value: %#v", cached)
+	}
+
+	cachedRecord["name"] = "mutated-after-get"
+	cachedRecord["tags"].([]any)[0] = "mutated-tag-after-get"
+	value, hit, err = cache.Get(key)
+	if err != nil || !hit {
+		t.Fatalf("second Get = (hit=%t, err=%v), want hit", hit, err)
+	}
+	second := value.(map[string]any)["rows"].([]any)[0].(map[string]any)
+	if second["name"] != "alice" || second["tags"].([]any)[0] != "primary" {
+		t.Fatalf("mutating a Get result polluted later reads: %#v", second)
+	}
+
+	typedKey := ReportQueryCacheKey{SQL: "SELECT typed_rows", Scope: "tenant-a"}
+	typedRows := []ReportRow{{
+		"metrics": map[string]any{"total": 5.0},
+		"tags":    []string{"primary"},
+	}}
+	if err := cache.Set(typedKey, typedRows); err != nil {
+		t.Fatalf("typed Set returned error: %v", err)
+	}
+	typedRows[0]["metrics"].(map[string]any)["total"] = 99.0
+	typedRows[0]["tags"].([]string)[0] = "mutated"
+
+	typedValue, hit, err := cache.Get(typedKey)
+	if err != nil || !hit {
+		t.Fatalf("typed Get = (hit=%t, err=%v), want hit", hit, err)
+	}
+	gotRows := typedValue.([]ReportRow)
+	if gotRows[0]["metrics"].(map[string]any)["total"] != 5.0 || gotRows[0]["tags"].([]string)[0] != "primary" {
+		t.Fatalf("typed cached value was not deep copied: %#v", gotRows[0])
 	}
 }
 

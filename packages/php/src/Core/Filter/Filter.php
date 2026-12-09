@@ -203,7 +203,12 @@ class Filter
         return $this;
     }
 
-    /** 解析自动粒度映射：优先读取配置/参数中的 date_filter_key，再兼容 _recdate。 */
+    /**
+     * 解析自动粒度映射：服务端显式配置优先于请求参数，随后兼容控件 key 与 _recdate。
+     *
+     * date_filter_key 会进入报表查询字段链路，因此只接受标准 SQL 标识符形态，
+     * 防止请求参数注入表达式、引号或日志字段。
+     */
     private function resolveReportGranularityDimensions($config)
     {
         if (is_string($config)) {
@@ -216,10 +221,10 @@ class Filter
         if (isset($config['config']) && is_array($config['config'])) {
             $sources[] = $config['config'];
         }
+        $sources[] = $config;
         if (isset($config['params']) && is_array($config['params'])) {
             $sources[] = $config['params'];
         }
-        $sources[] = $config;
         $sources[] = $this->schema;
 
         $dateKey = '';
@@ -231,14 +236,18 @@ class Filter
                 }
             }
         }
-        if ($dateKey === '' && isset($this->schema['field']) && trim((string)$this->schema['field']) !== '') {
+        if ($dateKey === '' && isset($this->schema['field']) && is_scalar($this->schema['field'])
+            && trim((string)$this->schema['field']) !== '') {
             $dateKey = trim((string)$this->schema['field']);
         }
-        if ($dateKey === '') {
-            $dateKey = isset($this->schema['key']) ? trim((string)$this->schema['key']) : '';
+        if ($dateKey === '' && isset($this->schema['key']) && is_scalar($this->schema['key'])) {
+            $dateKey = trim((string)$this->schema['key']);
         }
         if ($dateKey === '') {
             throw new \InvalidArgumentException('Report granularity requires a date filter key.');
+        }
+        if (!preg_match('/^[A-Za-z_][A-Za-z0-9_]*$/', $dateKey)) {
+            throw new \InvalidArgumentException('Report granularity date filter key must be a valid identifier.');
         }
         if ($dateKey === '_recdate') {
             return ['day' => '_recdate', 'week' => '_recweek', 'month' => 'recmonth'];

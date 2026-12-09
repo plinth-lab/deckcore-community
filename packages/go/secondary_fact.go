@@ -40,6 +40,9 @@ const (
 	SecondaryFactConflictSum       SecondaryFactConflict = "sum"
 )
 
+// DefaultSecondaryFactMaxConcurrency bounds how many fact queries may run at once.
+const DefaultSecondaryFactMaxConcurrency = 8
+
 // SecondaryFactSpec declares one concurrent fact-table query and its merge policy.
 type SecondaryFactSpec struct {
 	Name     string
@@ -81,11 +84,21 @@ func RunSecondaryFacts(ctx context.Context, primaryRows []ReportRow, facts ...Se
 	var wg sync.WaitGroup
 	var firstErr error
 	var firstErrOnce sync.Once
+	semaphore := make(chan struct{}, DefaultSecondaryFactMaxConcurrency)
+launchQueries:
 	for index := range normalized {
+		select {
+		case semaphore <- struct{}{}:
+		case <-runCtx.Done():
+			break launchQueries
+		}
 		fact := normalized[index]
 		wg.Add(1)
 		go func(resultIndex int, spec SecondaryFactSpec) {
 			defer wg.Done()
+			defer func() {
+				<-semaphore
+			}()
 			factRows, err := spec.Query(runCtx)
 			if err != nil {
 				wrapped := fmt.Errorf("secondary fact %q: %w", spec.Name, err)
@@ -326,6 +339,71 @@ func cloneReportRow(row ReportRow) ReportRow {
 	return maps.Clone(row)
 }
 
+// cloneReportQueryCacheValue isolates cache storage and reads from caller mutations.
+func cloneReportQueryCacheValue(value any) any {
+	if value == nil {
+		return nil
+	}
+	cloned := cloneReportQueryReflectValue(reflect.ValueOf(value))
+	if !cloned.IsValid() {
+		return nil
+	}
+	return cloned.Interface()
+}
+
+func cloneReportQueryReflectValue(value reflect.Value) reflect.Value {
+	if !value.IsValid() {
+		return value
+	}
+	switch value.Kind() {
+	case reflect.Interface:
+		if value.IsNil() {
+			return reflect.Zero(value.Type())
+		}
+		cloned := cloneReportQueryReflectValue(value.Elem())
+		result := reflect.New(value.Type()).Elem()
+		result.Set(cloned)
+		return result
+	case reflect.Map:
+		if value.IsNil() {
+			return reflect.Zero(value.Type())
+		}
+		result := reflect.MakeMapWithSize(value.Type(), value.Len())
+		iter := value.MapRange()
+		for iter.Next() {
+			result.SetMapIndex(
+				cloneReportQueryReflectValue(iter.Key()),
+				cloneReportQueryReflectValue(iter.Value()),
+			)
+		}
+		return result
+	case reflect.Slice:
+		if value.IsNil() {
+			return reflect.Zero(value.Type())
+		}
+		result := reflect.MakeSlice(value.Type(), value.Len(), value.Len())
+		for index := 0; index < value.Len(); index++ {
+			result.Index(index).Set(cloneReportQueryReflectValue(value.Index(index)))
+		}
+		return result
+	case reflect.Array:
+		result := reflect.New(value.Type()).Elem()
+		for index := 0; index < value.Len(); index++ {
+			result.Index(index).Set(cloneReportQueryReflectValue(value.Index(index)))
+		}
+		return result
+	case reflect.Pointer:
+		if value.IsNil() {
+			return reflect.Zero(value.Type())
+		}
+		result := reflect.New(value.Type().Elem())
+		result.Elem().Set(cloneReportQueryReflectValue(value.Elem()))
+		return result
+	default:
+		return value
+	}
+}
+
 // ReportQueryCacheKey identifies one read-only report query. Bindings and Scope are
 // JSON-canonicalized, so map ordering produces stable keys.
 type ReportQueryCacheKey struct {
@@ -451,23 +529,26 @@ func (c *ReportQueryCache) Invalidate(key ReportQueryCacheKey) error {
 
 func (c *ReportQueryCache) getByID(id string) (any, bool) {
 	c.mu.Lock()
-	defer c.mu.Unlock()
 	now := c.now()
 	entry, exists := c.entries[id]
 	if !exists {
+		c.mu.Unlock()
 		return nil, false
 	}
 	if !entry.expiresAt.After(now) {
 		delete(c.entries, id)
+		c.mu.Unlock()
 		return nil, false
 	}
-	return entry.value, true
+	c.mu.Unlock()
+	return cloneReportQueryCacheValue(entry.value), true
 }
 
 func (c *ReportQueryCache) setByID(id string, value any, ttl time.Duration) {
 	if ttl <= 0 {
 		return
 	}
+	value = cloneReportQueryCacheValue(value)
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	now := c.now()

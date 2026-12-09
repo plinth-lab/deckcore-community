@@ -11,20 +11,26 @@ namespace Plinth\DeckCore\Core\Report;
 class ReportQueryCache
 {
     const DEFAULT_TTL = 45;
-    const KEY_PREFIX = 'deckcore:report:result:v1:';
+    const DEFAULT_MAX_ENTRIES = 256;
+    const KEY_PREFIX = 'deckcore.report.result.v1.';
 
     private $store;
     private $ttl;
     private $clock;
+    private $maxEntries;
     private $memory = [];
+    private $accessSequence = 0;
 
-    /** 创建缓存；$store 可传 PSR-16 形态对象或动作式 callable。 */
-    public function __construct($store = null, $ttl = self::DEFAULT_TTL, $clock = null)
+    /** 创建缓存；$store 可传 PSR-16 形态对象或动作式 callable，$maxEntries 限制内存条目数。 */
+    public function __construct($store = null, $ttl = self::DEFAULT_TTL, $clock = null,
+        $maxEntries = self::DEFAULT_MAX_ENTRIES)
     {
         $this->store = $store;
         $ttl = $ttl === null ? self::DEFAULT_TTL : (int)$ttl;
         $this->ttl = $ttl > 0 ? $ttl : self::DEFAULT_TTL;
         $this->clock = is_callable($clock) ? $clock : null;
+        $maxEntries = (int)$maxEntries;
+        $this->maxEntries = $maxEntries > 0 ? $maxEntries : self::DEFAULT_MAX_ENTRIES;
     }
 
     /** 未命中时执行 resolver 并回写；refresh 只绕过读取，bypass_cache 同时跳过读写。 */
@@ -99,9 +105,17 @@ class ReportQueryCache
             '__deckcore_report_cache' => true,
             'value' => $value,
         ];
+        $now = $this->now();
+        $this->pruneExpiredMemory($now);
+        unset($this->memory[$key]);
+        while (count($this->memory) >= $this->maxEntries) {
+            $this->evictOldestMemory();
+        }
+        $this->accessSequence++;
         $this->memory[$key] = [
-            'expires' => $this->now() + $ttl,
+            'expires' => $now + $ttl,
             'value' => $value,
+            'last_access' => $this->accessSequence,
         ];
         $this->writeExternal($key, $payload, $ttl);
         return true;
@@ -169,8 +183,36 @@ class ReportQueryCache
             $found = false;
             return null;
         }
+        $this->accessSequence++;
+        $this->memory[$key]['last_access'] = $this->accessSequence;
         $found = true;
         return $entry['value'];
+    }
+
+    /** 写入前清理已过期条目，避免失效数据长期占用内存上限。 */
+    private function pruneExpiredMemory($now)
+    {
+        foreach ($this->memory as $key => $entry) {
+            if ($entry['expires'] <= $now) {
+                unset($this->memory[$key]);
+            }
+        }
+    }
+
+    /** 按最近写入或访问顺序淘汰最旧条目。 */
+    private function evictOldestMemory()
+    {
+        $oldestKey = null;
+        $oldestAccess = null;
+        foreach ($this->memory as $key => $entry) {
+            if ($oldestKey === null || $entry['last_access'] < $oldestAccess) {
+                $oldestKey = $key;
+                $oldestAccess = $entry['last_access'];
+            }
+        }
+        if ($oldestKey !== null) {
+            unset($this->memory[$oldestKey]);
+        }
     }
 
     private function now()

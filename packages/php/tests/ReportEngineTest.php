@@ -71,6 +71,7 @@ class ReportEngineTestHarness
 class ReportEngineTestPsr16Store
 {
     private $values = [];
+    public $keys = [];
 
     public function get($key, $default = null)
     {
@@ -79,6 +80,7 @@ class ReportEngineTestPsr16Store
 
     public function set($key, $value, $ttl = null)
     {
+        $this->keys[] = $key;
         $this->values[$key] = $value;
         return true;
     }
@@ -214,6 +216,34 @@ try {
         ])
         ->toArray();
     $test->same('d', reportGranularityMap($explicitSchema)['day'], '显式维度映射应保持最高优先级');
+    $serverPrioritySchema = \Plinth\DeckCore\Core\Filter\Filter::dateRange('created_at')
+        ->reportGranularity('dimension', [], 'day', [
+            'date_filter_key' => 'event_date',
+            'params' => ['date_filter_key' => 'request_date'],
+        ])
+        ->toArray();
+    $test->same(
+        'event_date',
+        reportGranularityMap($serverPrioritySchema)['day'],
+        '服务端 date_filter_key 应优先于请求参数'
+    );
+    $nestedServerPrioritySchema = \Plinth\DeckCore\Core\Filter\Filter::dateRange('created_at')
+        ->reportGranularity('dimension', [], 'day', [
+            'config' => ['date_filter_key' => 'event_date'],
+            'params' => ['date_filter_key' => 'request_date'],
+        ])
+        ->toArray();
+    $test->same(
+        'event_date',
+        reportGranularityMap($nestedServerPrioritySchema)['day'],
+        '嵌套服务端配置应优先于请求参数'
+    );
+    $test->throws(function () {
+        \Plinth\DeckCore\Core\Filter\Filter::dateRange('created_at')
+            ->reportGranularity('dimension', [], 'day', [
+                'date_filter_key' => 'event_date; drop table events',
+            ]);
+    }, 'date_filter_key 必须拒绝非法 SQL 标识符');
     $dateBindings = [];
     $dateWhere = \Plinth\DeckCore\Core\Report\ReportWhereBuilder::build(
         ['event_date' => ['2026-12-01', '2026-12-02']],
@@ -324,6 +354,13 @@ try {
         $cache->cacheKey('select 1', ['b' => 2, 'a' => 1], ['tenant' => 't1', 'region' => 'cn']),
         '关联数组顺序不应改变缓存键'
     );
+    $psr16Key = $cache->cacheKey($sql, ['t1'], ['tenant' => 't1']);
+    $test->trueValue(
+        (bool)preg_match('/^[A-Za-z0-9_.]+$/', $psr16Key),
+        'PSR-16 缓存键只能包含字母、数字、下划线和点'
+    );
+    $test->trueValue(strpos($psr16Key, 'deckcore.report.result.v1.') === 0, 'PSR-16 缓存键应使用点分前缀');
+    $test->trueValue(strpos($psr16Key, ':') === false, 'PSR-16 缓存键不得包含冒号');
 
     $psrStore = new ReportEngineTestPsr16Store();
     $psrWriter = new \Plinth\DeckCore\Core\Report\ReportQueryCache($psrStore, 45);
@@ -332,6 +369,11 @@ try {
     $psrFound = false;
     $psrValue = $psrReader->get('select 9', [9], ['tenant' => 't2'], $psrFound);
     $test->trueValue($psrFound && $psrValue === ['ok' => true], 'PSR-16 形态存储应可跨实例命中');
+    $test->same(1, count($psrStore->keys), 'PSR-16 写入应记录一个缓存键');
+    $test->trueValue(
+        (bool)preg_match('/^[A-Za-z0-9_.]+$/', $psrStore->keys[0]),
+        '实际写入 PSR-16 存储的 key 必须符合规范'
+    );
 
     $callableValues = [];
     $callableStore = function ($action, $key, $value = null, $ttl = null) use (&$callableValues) {
@@ -370,6 +412,38 @@ try {
     $nullFound = false;
     $nullValue = $ttlCache->get('select null', [], [], $nullFound);
     $test->trueValue($nullFound && $nullValue === null, '缓存应能区分命中 null 与未命中');
+
+    $lruNow = 2000.0;
+    $lruCache = new \Plinth\DeckCore\Core\Report\ReportQueryCache(null, 60, function () use (&$lruNow) {
+        return $lruNow;
+    }, 2);
+    $lruCache->put('select lru a', [], [], 'a');
+    $lruCache->put('select lru b', [], [], 'b');
+    $lruFound = false;
+    $lruValue = $lruCache->get('select lru a', [], [], $lruFound);
+    $test->trueValue($lruFound && $lruValue === 'a', 'LRU 读取应命中最近写入的 A');
+    $lruCache->put('select lru c', [], [], 'c');
+    $lruFound = false;
+    $lruCache->get('select lru b', [], [], $lruFound);
+    $test->trueValue(!$lruFound, '超过 maxEntries 时应淘汰最久未访问的 B');
+    $lruFound = false;
+    $lruValue = $lruCache->get('select lru a', [], [], $lruFound);
+    $test->trueValue($lruFound && $lruValue === 'a', '被访问的 A 不应被淘汰');
+    $lruFound = false;
+    $lruValue = $lruCache->get('select lru c', [], [], $lruFound);
+    $test->trueValue($lruFound && $lruValue === 'c', '新写入的 C 应保留在缓存中');
+
+    $cleanupNow = 3000.0;
+    $cleanupCache = new \Plinth\DeckCore\Core\Report\ReportQueryCache(null, 60, function () use (&$cleanupNow) {
+        return $cleanupNow;
+    }, 2);
+    $cleanupCache->put('select expired', [], [], 'expired', 1);
+    $cleanupNow = 3001.5;
+    $cleanupCache->put('select fresh one', [], [], 'fresh-one');
+    $cleanupCache->put('select fresh two', [], [], 'fresh-two');
+    $expiredFound = false;
+    $cleanupCache->get('select expired', [], [], $expiredFound);
+    $test->trueValue(!$expiredFound, '写入前应清理过期条目，避免占用 maxEntries');
 
     echo 'PASS ReportEngineTest (' . $test->checks . " checks)\n";
 } catch (\Throwable $error) {
