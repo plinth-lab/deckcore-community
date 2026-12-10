@@ -14,7 +14,12 @@
     @opened="dialogGeometry.opened"
     @update:model-value="$emit('update:visible', $event)"
   >
-    <div ref="formDialogBody" class="fd-form-dialog__body" :class="{ 'fd-form-embedded__body': embedded }">
+    <div
+      ref="formDialogBody"
+      class="fd-form-dialog__body"
+      :class="{ 'fd-form-embedded__body': embedded }"
+      @keydown.capture="handleSubmitShortcut"
+    >
       <div v-if="loading" class="fd-form-dialog__loading" role="status" aria-live="polite">
         <Loader2 :size="16" class="animate-spin" aria-hidden="true" />
         <span>{{ loadingMessage || '正在加载，请稍候…' }}</span>
@@ -217,6 +222,27 @@ const {
   cancelDiffConfirm,
   confirmDiffSave
 } = runtime
+
+function handleSubmitShortcut(event: KeyboardEvent) {
+  if (event.isComposing || event.repeat) {
+    return
+  }
+  if (!(event.ctrlKey || event.metaKey) || event.key !== 'Enter') {
+    return
+  }
+  if (
+    props.submitting
+    || loading.value
+    || loadingError.value
+    || mode.value === 'detail'
+    || !submitVisible.value
+  ) {
+    return
+  }
+  event.preventDefault()
+  event.stopPropagation()
+  formFooterActions.submit()
+}
 
 const {
   pendingDraft,

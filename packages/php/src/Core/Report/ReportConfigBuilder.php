@@ -23,6 +23,10 @@ class ReportConfigBuilder
     private $initialQueryHint = '';
     private $reportCharts = true;
     private $accessPolicy;
+    /** @var bool|null Explicit export override kept separate from a custom access policy. */
+    private $exportOverride = null;
+    /** @var bool Whether accessPolicy() replaced the framework default. */
+    private $customAccessPolicy = false;
 
     private function __construct($key, $title)
     {
@@ -178,7 +182,8 @@ class ReportConfigBuilder
     }
 
     /**
-     * @param array $fields field => asc/desc，或 field => [value => weight, orderType => asc/desc]；保留关联顺序。
+     * @param array $fields field => asc/desc，或 field => [value => weight, orderType => asc/desc]；
+     *     保留关联顺序。
      * @return $this
      */
     public function sortFields(array $fields)
@@ -265,7 +270,8 @@ class ReportConfigBuilder
     /**
      * 注册自定义指标聚合编译器，用于纵表 CASE WHEN、bitmap_union_count 等场景。
      *
-     * @param callable $compiler fn(string $field, string $aliasedField, ReportDefinition $def, array $ctx): string|false|null
+     * @param callable $compiler
+     *     fn(string $field, string $aliasedField, ReportDefinition $def, array $ctx): string|false|null
      * @return $this
      */
     public function metricCompiler(callable $compiler)
@@ -278,14 +284,49 @@ class ReportConfigBuilder
      * 声明一个附加事实表（多事实表同维度自动合并，如成本表、至今收入表）。
      *
      * @param string $name 附加事实标识（如 cost / now_income）。
-     * @param array $spec 事实表配置：from/joins/metrics/fields/dimension_map/where_builder/extra_where/join_keys/join_mode/conflict/when/transform。
+     * @param array $spec 事实表配置：from/joins/metrics/fields/dimension_map/where_builder/
+     *     extra_where/join_keys/join_mode/conflict/when/transform。
+     *     from 和 metrics 都可声明为可调用对象，以在查询时动态生成表表达式或指标。
      * @return $this
      */
     public function secondaryFact($name, array $spec)
     {
-        $name = trim((string)$name);
-        if ($name === '') {
-            throw new \InvalidArgumentException('DeckCore secondary fact name must not be empty.');
+        if (!is_string($name) || trim($name) === '') {
+            throw new \InvalidArgumentException('DeckCore secondary fact name must be a non-empty string.');
+        }
+        $name = trim($name);
+        $from = array_key_exists('from', $spec) ? $spec['from'] : null;
+        if (!is_callable($from) && (!is_string($from) || trim($from) === '')) {
+            throw new \InvalidArgumentException(
+                'DeckCore secondary fact "' . $name
+                . '" requires a non-empty string or callable "from" table expression.'
+            );
+        }
+        $metrics = array_key_exists('metrics', $spec) ? $spec['metrics'] : null;
+        if (!is_callable($metrics) && (!is_array($metrics) || count($metrics) === 0)) {
+            throw new \InvalidArgumentException(
+                'DeckCore secondary fact "' . $name
+                . '" requires a non-empty "metrics" array or callable.'
+            );
+        }
+        $enumerations = [
+            'join_mode' => ['left', 'outer'],
+            'conflict' => ['overwrite', 'keep_main', 'sum'],
+            'duplicate_policy' => ['first', 'last', 'sum', 'error'],
+        ];
+        foreach ($enumerations as $field => $allowed) {
+            if (!array_key_exists($field, $spec)) {
+                continue;
+            }
+            $value = $spec[$field];
+            $normalized = is_string($value) ? strtolower(trim($value)) : '';
+            if (!in_array($normalized, $allowed, true)) {
+                throw new \InvalidArgumentException(
+                    'DeckCore secondary fact "' . $name . '" has invalid "' . $field . '"; expected one of: '
+                    . implode(', ', $allowed) . '.'
+                );
+            }
+            $spec[$field] = $normalized;
         }
         if (!isset($this->config['secondary_facts']) || !is_array($this->config['secondary_facts'])) {
             $this->config['secondary_facts'] = [];
@@ -337,7 +378,9 @@ class ReportConfigBuilder
             'query_policy', 'data_scope_fields', 'metric_compiler', 'secondary_facts',
         ];
         if ($key === '' || in_array($key, $reserved, true)) {
-            throw new \InvalidArgumentException('DeckCore report reserved config keys cannot be declared through modelOption().');
+            throw new \InvalidArgumentException(
+                'DeckCore report reserved config keys cannot be declared through modelOption().'
+            );
         }
         $this->config[$key] = $value;
         return $this;
@@ -451,7 +494,16 @@ class ReportConfigBuilder
     public function exportEnabled($enabled = null)
     {
         if ($enabled === null) {
+            if ($this->exportOverride !== null) {
+                return $this->exportOverride;
+            }
             return $this->accessPolicy->exportEnabled();
+        }
+        $this->exportOverride = (bool)$enabled;
+        if ($this->customAccessPolicy) {
+            // A business policy may expose more capabilities than export. Keep the object intact and
+            // apply this single capability as an explicit override instead of replacing the policy.
+            return $this;
         }
         $this->accessPolicy = $enabled
             ? new AllowAllReportAccessPolicy()
@@ -469,6 +521,10 @@ class ReportConfigBuilder
     {
         if ($policy !== null) {
             $this->accessPolicy = $policy;
+            $this->customAccessPolicy = true;
+            // The newly supplied policy is authoritative; a previous convenience toggle must not
+            // continue to mask its export decision.
+            $this->exportOverride = null;
             return $this;
         }
         return $this->accessPolicy;

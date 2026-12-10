@@ -8,11 +8,14 @@ use Plinth\DeckCore\Core\Support\InputGuard;
 use Plinth\DeckCore\Core\Auth\AuthAdapterInterface;
 use Plinth\DeckCore\Core\Auth\AuthLoginPolicyResolver;
 use Plinth\DeckCore\Core\Auth\ArraySessionStore;
+use Plinth\DeckCore\Core\Auth\EnterpriseOAuthAdapter;
 use Plinth\DeckCore\Core\Auth\LocalAccountAuthAdapter;
 use Plinth\DeckCore\Core\Auth\OidcAuthAdapter;
 use Plinth\DeckCore\Core\Database\ConnectionInterface as DatabaseConnectionInterface;
 use Plinth\DeckCore\Core\Database\DatabaseCapabilities;
 use Plinth\DeckCore\Core\Database\DeckCoreMigrator;
+use Plinth\DeckCore\Core\License\Ed25519Codec;
+use Plinth\DeckCore\Core\License\LicenseManager;
 
 /**
  * Programmable installation and diagnostic boundary for external hosts.
@@ -330,12 +333,18 @@ class DeckCoreInstaller
     /**
      * Diagnose installation without running migrations or contacting identity providers.
      *
-     * @param array $checks db, assetsDir, loginPolicy config, providers registration map.
+     * @param array $checks db, assetsDir, loginPolicy config, providers registration map,
+     *     and optional licensePublicKey / licenseFile / licenseInstanceId settings.
      * @return array Structured ok/items; a failed item never suppresses unrelated checks.
      */
     public function doctor(array $checks): array
     {
         $items = [];
+        $licensePublicKey = isset($checks['licensePublicKey'])
+            ? trim((string) $checks['licensePublicKey'])
+            : '';
+        $licenseFile = isset($checks['licenseFile']) ? trim((string) $checks['licenseFile']) : '';
+        $licenseConfigured = $licensePublicKey !== '' || $licenseFile !== '';
         $run = function ($name, callable $check) use (&$items) {
             try {
                 $detail = $check();
@@ -350,6 +359,26 @@ class DeckCoreInstaller
                 throw new \RuntimeException('PHP >= 7.2 is required.');
             }
             return PHP_VERSION;
+        });
+        $run('ed25519', function () use ($licenseConfigured) {
+            $backend = Ed25519Codec::activeBackend();
+            if ($backend === 'none') {
+                if (!$licenseConfigured) {
+                    return [
+                        'ok' => true,
+                        'optional' => true,
+                        'required' => false,
+                        'backend' => 'none',
+                        'message' => 'Ed25519 is optional until a license public key or license file is configured.',
+                    ];
+                }
+                throw new \RuntimeException(
+                    'Ed25519 is unavailable. On PHP 7.2 install/enable ext-sodium (for example, '
+                    . 'enable extension=sodium or install php7.2-sodium); otherwise use PHP with '
+                    . 'OpenSSL 1.1.1+ Ed25519 support.'
+                );
+            }
+            return ['backend' => $backend];
         });
         $run('pdo', function () {
             if (!extension_loaded('pdo')) {
@@ -406,6 +435,37 @@ class DeckCoreInstaller
         });
         $run('loginPolicy', function () use ($checks) {
             return $this->inspectLogin($checks['loginPolicy'] ?? [], $checks['providers'] ?? ['local' => true]);
+        });
+        $run('license', function () use ($checks) {
+            $publicKey = isset($checks['licensePublicKey']) ? trim((string) $checks['licensePublicKey']) : '';
+            $licenseFile = isset($checks['licenseFile']) ? trim((string) $checks['licenseFile']) : '';
+            $instanceId = isset($checks['licenseInstanceId'])
+                ? trim((string) $checks['licenseInstanceId'])
+                : '';
+            if ($publicKey === '') {
+                if ($licenseFile !== '' || $instanceId !== '') {
+                    throw new \RuntimeException('licensePublicKey is required when licenseFile is configured.');
+                }
+                return ['ok' => true, 'configured' => false];
+            }
+
+            $context = [];
+            if ($instanceId !== '') {
+                $context['instance_id'] = $instanceId;
+            }
+            $manager = new LicenseManager($publicKey, $context);
+            $backend = Ed25519Codec::activeBackend();
+            if ($licenseFile === '') {
+                return ['ok' => true, 'configured' => true, 'checked' => false, 'backend' => $backend];
+            }
+
+            $status = $manager->verifyFile($licenseFile);
+            return array_merge([
+                'ok' => $status->isValid(),
+                'configured' => true,
+                'checked' => true,
+                'backend' => $backend,
+            ], $status->toArray());
         });
         $ok = true;
         foreach ($items as $item) {
@@ -611,6 +671,17 @@ class DeckCoreInstaller
                         : new OidcAuthAdapter($provider, new ArraySessionStore());
                 }
                 if ($provider instanceof OidcAuthAdapter) {
+                    continue;
+                }
+            }
+            if (in_array($name, ['wecom', 'dingtalk'], true)) {
+                if (is_array($provider)) {
+                    $provider = new EnterpriseOAuthAdapter(
+                        array_merge($provider, ['provider' => $name]),
+                        new ArraySessionStore()
+                    );
+                }
+                if ($provider instanceof EnterpriseOAuthAdapter) {
                     continue;
                 }
             }

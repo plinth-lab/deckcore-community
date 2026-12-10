@@ -18,7 +18,8 @@
 ## 15 分钟零摩擦上手指南
 
 先准备宿主数据库与 PDO 驱动，使用 PHP >= 7.2；宿主框架的 PHP 最低版本仍以框架自身为准。
-安装命令在宿主项目根目录执行，默认资产目标为该目录的 `public/static/flowdesk`。
+安装命令在宿主项目根目录执行，`vendor/bin/deckcore install` 默认把前端资产发布到
+`public/static/deckcore`；旧版迁移仍可用 `--assets-dest` 指定 `public/static/flowdesk`。
 
 ### 1）安装 PHP 包与配套前端
 
@@ -29,16 +30,36 @@ composer require plinth-lab/deckcore
 如果包尚未发布到你的 Composer 私有仓库，可先配置本地 path 仓库（路径指向本包目录）：
 
 ```sh
-composer config repositories.flowdesk path /absolute/path/to/flowdesk/php
+composer config repositories.deckcore path /absolute/path/to/deckcore/packages/php
 composer require plinth-lab/deckcore:@dev
 ```
 
-**PHP Composer 包不内嵌前端构建产物。** 获取与 PHP 包版本匹配的前端发布包，或在源码仓库
-`extend/plinth-lab/deckcore/vue-runtime` 执行 `npm ci && npm run build`，使用其完整输出目录
-（当前源码默认输出到宿主 `public/static/flowdesk`，不叫 `dist`）。保留所有 JS、CSS、chunks、
-vendor、字体及 manifest。发布器兼容现有 `assets-manifest.json`，同时生成 `manifest.json`。
-默认外壳使用 `flowdesk.es.js` 和 `flowdesk.css`，不能随意更名；Vite 原生 manifest 可供
-自定义外壳使用，但仍须完整复制其输出目录。CLI 的 source 与 target 必须互不嵌套。
+**PHP Composer 包不内嵌前端构建产物。** 请获取与 PHP 包版本匹配的前端发布包，或在源码仓库
+`packages/vue-runtime` 执行 `npm ci && npm run build`。Vite 的运行时构建产物目录是
+`packages/vue-runtime/dist-runtime`（可用 `DECKCORE_OUT_DIR` 或兼容变量 `FLOWDESK_OUT_DIR` 覆盖），
+不是仓库根目录的 `public/static/flowdesk`，也不是 `dist`。发布时保留 `dist-runtime` 中的全部
+JS、CSS、chunks、vendor、字体及 manifest；发布器兼容现有 `assets-manifest.json`，同时生成
+`manifest.json`。默认外壳使用 `flowdesk.es.js` 和 `flowdesk.css`，不能随意更名；Vite 原生
+manifest 可供自定义外壳使用，但仍须完整复制其输出目录。CLI 的 source 与 target 必须互不嵌套。
+
+在宿主项目根目录执行一键安装时会按 migrate → publish-assets → bootstrap-admin → doctor 顺序运行，
+并把 `--assets-src` 指向的完整 `dist-runtime` 发布到 `public/static/deckcore`：
+
+```sh
+cd /absolute/path/to/deckcore/packages/vue-runtime
+npm ci && npm run build
+
+cd /absolute/path/to/host
+export FLOWDESK_DSN=sqlite:/absolute/path/to/host/storage/flowdesk.sqlite
+export FLOWDESK_ADMIN_PASS='replace-with-a-strong-password'
+vendor/bin/deckcore install \
+  --assets-src=/absolute/path/to/deckcore/packages/vue-runtime/dist-runtime
+unset FLOWDESK_ADMIN_PASS
+```
+
+旧版安装目录可用 `--assets-dest=/absolute/path/to/host/public/static/flowdesk` 覆盖；
+未显式配置 `assetUrlPrefix` 时，HostHandler 会优先识别已存在的 `public/static/deckcore`，
+找不到时回退到 `/static/flowdesk`，因此新旧安装都可继续工作。
 
 ### 2）四条 CLI 命令走通安装闭环
 
@@ -48,13 +69,13 @@ export FLOWDESK_DSN=sqlite:/absolute/path/to/host/storage/flowdesk.sqlite
 vendor/bin/deckcore migrate --dry-run
 vendor/bin/deckcore migrate
 vendor/bin/deckcore publish-assets \
-  --assets-src=/absolute/path/to/flowdesk-distribution \
-  --assets-dest=/absolute/path/to/host/public/static/flowdesk
+  --assets-src=/absolute/path/to/deckcore/packages/vue-runtime/dist-runtime \
+  --assets-dest=/absolute/path/to/host/public/static/deckcore
 read -s FLOWDESK_ADMIN_PASS
 export FLOWDESK_ADMIN_PASS
 vendor/bin/deckcore bootstrap-admin --admin-user=admin
 unset FLOWDESK_ADMIN_PASS
-vendor/bin/deckcore doctor --assets-dest=/absolute/path/to/host/public/static/flowdesk
+vendor/bin/deckcore doctor --assets-dest=/absolute/path/to/host/public/static/deckcore
 ```
 
 也可设置 `FLOWDESK_ADMIN_PASS` 后执行一键 `vendor/bin/deckcore install --assets-src=...`，
@@ -934,7 +955,9 @@ options 可传 expectedVersion 和 checksums；doctor 的 assetOptions 使用同
 缺失文件、版本或哈希不符会返回 ok=false、missing、error、remediation。
 
 ```sh
-php bin/deckcore publish-assets --assets-src /absolute/dist --assets-dest /absolute/public/flowdesk \
+php bin/deckcore publish-assets \
+  --assets-src /absolute/path/to/deckcore/packages/vue-runtime/dist-runtime \
+  --assets-dest /absolute/path/to/host/public/static/deckcore \
   --expected-version 1.2.3 --checksums /absolute/checksums.json --overwrite
 ```
 

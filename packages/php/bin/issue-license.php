@@ -166,6 +166,7 @@ function licenseIssue(array $options)
         'updates_until' => licenseDeadline($options['updates-days'] ?? '365', $now, 0),
         'domains' => isset($options['domains']) ? licenseList($options['domains']) : [],
         'modules' => isset($options['modules']) ? licenseList($options['modules']) : [],
+        'instance_ids' => isset($options['instance-ids']) ? licenseList($options['instance-ids']) : [],
     ];
     if (isset($options['max-seats'])) {
         $claims['max_seats'] = licenseInteger($options['max-seats'], 1);
@@ -193,12 +194,15 @@ DeckCore vendor offline license CLI (PHP 7.2+)
   keygen
   issue --private-key=KEY --tier=pro|enterprise --customer=NAME
         (--perpetual | --exp-days=N) [--updates-days=365]
-        [--domains=a.com,*.b.com] [--modules=copilot,bi] [--max-seats=N]
-  verify --public-key=KEY --license=DC1... [--domain=HOST] [--active-seats=N]
+        [--domains=a.com,*.b.com] [--modules=copilot,bi]
+        [--instance-ids=prod-01,prod-02] [--max-seats=N]
+  verify --public-key=KEY --license=DC1... [--domain=HOST]
+        [--instance-id=ID] [--active-seats=N]
 
 Keys use base64url (unpadded base64), hex, @file or - (stdin).
 Keep private keys offline; prefer --private-key=- or @file over a literal key.
 keygen writes secret JSON to stdout: redirect only to a protected offline file.
+Omitted --modules grants no commercial modules; list every entitlement explicitly.
 verify exits 1 for rejected licenses, 2 for usage/configuration failures.
 Missing active-seats skips seat counting; supply a trusted server-side count.
 HELP;
@@ -218,17 +222,23 @@ HELP;
     if ($command === 'issue') {
         $options = licenseOptions($arguments, [
             'private-key', 'tier', 'perpetual', 'exp-days', 'updates-days',
-            'domains', 'modules', 'max-seats', 'customer',
+            'domains', 'modules', 'instance-ids', 'max-seats', 'customer',
         ]);
         echo licenseIssue($options) . "\n";
         return 0;
     }
     if ($command === 'verify') {
-        $options = licenseOptions($arguments, ['public-key', 'license', 'domain', 'active-seats']);
+        $options = licenseOptions(
+            $arguments,
+            ['public-key', 'license', 'domain', 'instance-id', 'active-seats']
+        );
         $manager = new LicenseManager(licenseKeyInput(licenseRequired($options, 'public-key')));
         $context = [];
         if (isset($options['domain'])) {
             $context['domain'] = $options['domain'];
+        }
+        if (isset($options['instance-id'])) {
+            $context['instance_id'] = trim($options['instance-id']);
         }
         if (isset($options['active-seats'])) {
             $context['active_seats'] = licenseInteger($options['active-seats'], 0);

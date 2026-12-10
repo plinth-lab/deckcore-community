@@ -2,6 +2,7 @@
 
 namespace Plinth\DeckCore\Core\Host;
 
+use Plinth\DeckCore\Core\AI\AiGatewayService;
 use Plinth\DeckCore\Core\Access\AccessCatalog;
 use Plinth\DeckCore\Core\Access\AccessDecisionService;
 use Plinth\DeckCore\Core\Access\DatabaseAccessPolicyRepository;
@@ -16,6 +17,7 @@ use Plinth\DeckCore\Core\Audit\DatabaseAuditRepository;
 use Plinth\DeckCore\Core\Auth\AuthManager;
 use Plinth\DeckCore\Core\Auth\AuthLoginPolicyResolver;
 use Plinth\DeckCore\Core\Auth\CompositeAuthAdapter;
+use Plinth\DeckCore\Core\Auth\EnterpriseOAuthAdapter;
 use Plinth\DeckCore\Core\Auth\OidcAuthAdapter;
 use Plinth\DeckCore\Core\Auth\PhpSessionStore;
 use Plinth\DeckCore\Core\Auth\AuthAdapterInterface;
@@ -29,6 +31,8 @@ use Plinth\DeckCore\Core\Database\DeckCoreMigrator;
 use Plinth\DeckCore\Core\Database\SqlDialect;
 use Plinth\DeckCore\Core\Federation\DatabaseFederationNodeRepository;
 use Plinth\DeckCore\Core\Federation\FederationHubService;
+use Plinth\DeckCore\Core\Http\AiGatewayHandler;
+use Plinth\DeckCore\Core\Http\ApprovalWorkflowHandler;
 use Plinth\DeckCore\Core\Http\FederationHandler;
 use Plinth\DeckCore\Core\Http\AccessHandler;
 use Plinth\DeckCore\Core\Http\AuditHandler;
@@ -37,10 +41,15 @@ use Plinth\DeckCore\Core\Http\UserAdminHandler;
 use Plinth\DeckCore\Core\Http\TenantHandler;
 use Plinth\DeckCore\Core\Http\BiDashboardHandler;
 use Plinth\DeckCore\Core\Http\DeckCoreKernel;
+use Plinth\DeckCore\Core\Http\HttpDispatcher;
 use Plinth\DeckCore\Core\Http\RequestContext;
 use Plinth\DeckCore\Core\Http\ResponseSpec;
+use Plinth\DeckCore\Core\Http\ScheduledReportHandler;
+use Plinth\DeckCore\Core\License\LicenseManager;
+use Plinth\DeckCore\Core\Report\ScheduledReportService;
 use Plinth\DeckCore\Core\Tenant\DatabaseTenantRepository;
 use Plinth\DeckCore\Core\Tenant\TenantResolver;
+use Plinth\DeckCore\Core\Workflow\ApprovalWorkflowService;
 
 /**
  * Zero-framework, 15-minute turnkey starter kit assembling DeckCore's
@@ -101,6 +110,12 @@ class DeckCoreStarterKit
     private $federationHub;
     /** @var string */
     private $nodeKey;
+    /** @var LicenseManager|null */
+    private $licenseManager;
+    /** @var string */
+    private $licenseFile;
+    /** @var string */
+    private $licenseInstanceId;
 
     /**
      * @param ConnectionInterface $db
@@ -122,7 +137,8 @@ class DeckCoreStarterKit
      *   - authAdapter (AuthAdapterInterface|callable): instance or factory ($users, $sessionStore, $routeAuthorizer)
      *   - loginPolicy (AuthLoginPolicyResolver|array|null): ordered login methods by host
      *   - authProviders (array): local => true|LocalAccountAuthAdapter, feishu/oidc => array|OidcAuthAdapter,
-     *     external => AuthAdapterInterface; used only when authAdapter is absent
+     *     wecom/dingtalk => array|EnterpriseOAuthAdapter, external => AuthAdapterInterface;
+     *     used only when authAdapter is absent
      *   - defaultProvider (string, default first authProviders key)
      *   - federationAuthorizer (callable|null): (user, path, method, scope, nodeKey), must return true
      *   - authHandlerOptions (array): loginPath, feishuAppId, federationSpoke
@@ -145,6 +161,15 @@ class DeckCoreStarterKit
      *   - tenantAuthorizer (callable|null, default null): ($subject, $capability, $authorityNode, $request)
      *     must return true to allow platform management; null delegates to the C2 decision service
      *   - mountTenantApi (bool, default true): explicitly false disables the eight tenant routes
+     *   - aiGatewayService (AiGatewayService|null): supplied service enables the AI gateway routes
+     *   - mountAiGatewayApi (bool, default true when aiGatewayService is supplied)
+     *   - approvalWorkflowService (ApprovalWorkflowService|null): supplied service enables approval routes
+     *   - mountApprovalWorkflowApi (bool, default true when approvalWorkflowService is supplied)
+     *   - scheduledReportService (ScheduledReportService|null): supplied service enables report routes
+     *   - mountScheduledReportApi (bool, default true when scheduledReportService is supplied)
+     *   - licensePublicKey (string|null): Ed25519 public key used by offline commercial license checks
+     *   - licenseFile (string|null): DC1 license file exposed to CopilotHandler-compatible token sources
+     *   - licenseInstanceId (string|null): trusted runtime instance ID bound into the default license context
      */
     public function __construct(ConnectionInterface $db, array $options = [])
     {
@@ -157,6 +182,34 @@ class DeckCoreStarterKit
             : DeckCoreMigrator::DEFAULT_TABLE_PREFIX;
         if ($prefix !== '' && preg_match('/^[A-Za-z_][A-Za-z0-9_]{0,23}$/', $prefix) !== 1) {
             throw new \InvalidArgumentException('Invalid DeckCoreStarterKit tablePrefix (max 24 chars).');
+        }
+
+        $licensePublicKey = array_key_exists('licensePublicKey', $options) ? $options['licensePublicKey'] : '';
+        $this->licenseFile = array_key_exists('licenseFile', $options) ? $options['licenseFile'] : '';
+        $this->licenseInstanceId = array_key_exists('licenseInstanceId', $options)
+            ? $options['licenseInstanceId']
+            : '';
+        if ((!is_string($licensePublicKey) && $licensePublicKey !== null)
+            || (!is_string($this->licenseFile) && $this->licenseFile !== null)
+            || (!is_string($this->licenseInstanceId) && $this->licenseInstanceId !== null)
+        ) {
+            throw new \InvalidArgumentException('License options must be strings or null.');
+        }
+        $licensePublicKey = trim((string) $licensePublicKey);
+        $this->licenseFile = trim((string) $this->licenseFile);
+        $this->licenseInstanceId = trim((string) $this->licenseInstanceId);
+        if ($licensePublicKey === '' && ($this->licenseFile !== '' || $this->licenseInstanceId !== '')) {
+            throw new \InvalidArgumentException(
+                'licensePublicKey is required when licenseFile or licenseInstanceId is configured.'
+            );
+        }
+        $this->licenseManager = null;
+        if ($licensePublicKey !== '') {
+            $licenseContext = [];
+            if ($this->licenseInstanceId !== '') {
+                $licenseContext['instance_id'] = $this->licenseInstanceId;
+            }
+            $this->licenseManager = new LicenseManager($licensePublicKey, $licenseContext);
         }
 
         $capConfig = isset($options['capabilityConfig']) && is_array($options['capabilityConfig'])
@@ -446,6 +499,61 @@ class DeckCoreStarterKit
                 $options['auditRetention'] ?? []
             ));
         }
+
+        $aiGatewayService = array_key_exists('aiGatewayService', $options)
+            ? $options['aiGatewayService']
+            : null;
+        if ($aiGatewayService !== null && !$aiGatewayService instanceof AiGatewayService) {
+            throw new \InvalidArgumentException('aiGatewayService must be an AiGatewayService or null.');
+        }
+        if ($aiGatewayService instanceof AiGatewayService
+            && (!array_key_exists('mountAiGatewayApi', $options)
+                || $options['mountAiGatewayApi'] !== false)
+        ) {
+            $this->kernel->mount(new AiGatewayHandler(
+                $aiGatewayService,
+                $sessionStore,
+                $options['writeGuardOptions'] ?? []
+            ));
+        }
+
+        $approvalWorkflowService = array_key_exists('approvalWorkflowService', $options)
+            ? $options['approvalWorkflowService']
+            : null;
+        if ($approvalWorkflowService !== null && !$approvalWorkflowService instanceof ApprovalWorkflowService) {
+            throw new \InvalidArgumentException(
+                'approvalWorkflowService must be an ApprovalWorkflowService or null.'
+            );
+        }
+        if ($approvalWorkflowService instanceof ApprovalWorkflowService
+            && (!array_key_exists('mountApprovalWorkflowApi', $options)
+                || $options['mountApprovalWorkflowApi'] !== false)
+        ) {
+            $this->kernel->mount(new ApprovalWorkflowHandler(
+                $approvalWorkflowService,
+                $sessionStore,
+                $options['writeGuardOptions'] ?? []
+            ));
+        }
+
+        $scheduledReportService = array_key_exists('scheduledReportService', $options)
+            ? $options['scheduledReportService']
+            : null;
+        if ($scheduledReportService !== null && !$scheduledReportService instanceof ScheduledReportService) {
+            throw new \InvalidArgumentException(
+                'scheduledReportService must be a ScheduledReportService or null.'
+            );
+        }
+        if ($scheduledReportService instanceof ScheduledReportService
+            && (!array_key_exists('mountScheduledReportApi', $options)
+                || $options['mountScheduledReportApi'] !== false)
+        ) {
+            $this->kernel->mount(new ScheduledReportHandler(
+                $scheduledReportService,
+                $sessionStore,
+                $options['writeGuardOptions'] ?? []
+            ));
+        }
     }
 
     /**
@@ -619,6 +727,16 @@ class DeckCoreStarterKit
         }
     }
 
+    /**
+     * Return the shared dispatcher so hosts can register business routes directly.
+     *
+     * @return HttpDispatcher
+     */
+    public function dispatcher(): HttpDispatcher
+    {
+        return $this->kernel()->dispatcher();
+    }
+
     /** @return ConnectionInterface */
     public function db()
     {
@@ -656,6 +774,53 @@ class DeckCoreStarterKit
     }
 
     /**
+     * Return the configured offline commercial-license enforcer.
+     *
+     * Hosts and optional commercial handlers such as CopilotHandler receive this exact instance so
+     * license verification, module gates, and instance binding share one security boundary.
+     *
+     * @return LicenseManager|null Null when no public key was configured.
+     */
+    public function licenseManager()
+    {
+        return $this->licenseManager;
+    }
+
+    /**
+     * Build a CopilotHandler-compatible token source for the configured license file.
+     *
+     * The callback fails closed by returning null for a missing, unreadable, empty, or oversized file.
+     * It reads the token at request time so operators can rotate a license without rebuilding the kit.
+     *
+     * @return callable|null Null when no license file was configured.
+     */
+    public function licenseTokenSource()
+    {
+        if ($this->licenseFile === '') {
+            return null;
+        }
+        $licenseFile = $this->licenseFile;
+
+        return function ($request = null) use ($licenseFile) {
+            if (!is_file($licenseFile) || !is_readable($licenseFile)) {
+                return null;
+            }
+            $token = @file_get_contents(
+                $licenseFile,
+                false,
+                null,
+                0,
+                LicenseManager::MAX_TOKEN_BYTES + 1
+            );
+            if (!is_string($token) || strlen($token) > LicenseManager::MAX_TOKEN_BYTES) {
+                return null;
+            }
+            $token = trim($token);
+            return $token === '' ? null : $token;
+        };
+    }
+
+    /**
      * Assemble named providers with the starter's directory and route authorization boundary.
      *
      * @param array $configs Provider instances or built-in configuration arrays.
@@ -679,9 +844,21 @@ class DeckCoreStarterKit
                 $config = OidcAuthAdapter::feishu($config, $sessionStore, $this->users, $routeAuthorizer);
             } elseif ($name === 'oidc' && is_array($config)) {
                 $config = new OidcAuthAdapter($config, $sessionStore, $this->users, $routeAuthorizer);
+            } elseif (in_array($name, ['wecom', 'dingtalk'], true) && is_array($config)) {
+                $httpClient = isset($config['httpClient']) && is_callable($config['httpClient'])
+                    ? $config['httpClient']
+                    : null;
+                $clock = isset($config['clock']) && is_callable($config['clock']) ? $config['clock'] : null;
+                unset($config['httpClient'], $config['clock']);
+                $config['provider'] = $name;
+                if (!array_key_exists('authorizer', $config)) {
+                    $config['authorizer'] = $routeAuthorizer;
+                }
+                $config = new EnterpriseOAuthAdapter($config, $sessionStore, $httpClient, $clock);
             }
             $valid = ($name === 'local' && $config instanceof LocalAccountAuthAdapter)
                 || (in_array($name, ['feishu', 'oidc'], true) && $config instanceof OidcAuthAdapter)
+                || (in_array($name, ['wecom', 'dingtalk'], true) && $config instanceof EnterpriseOAuthAdapter)
                 || ($name === 'external' && $config instanceof AuthAdapterInterface);
             if (!$valid) {
                 throw new \InvalidArgumentException('Unsupported authentication provider configuration.');

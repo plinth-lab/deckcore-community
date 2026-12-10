@@ -26,17 +26,35 @@ class HostHandler
     private $assetDirectory;
     /** @var callable|null */
     private $htmlRenderer;
+    /** @var string */
+    private $assetUrlPrefix;
+    /** @var string */
+    private $publicDirectory;
+    /** @var string */
+    private $shellPrefix = '/flowdesk';
 
+    /**
+     * @param AdminRuntime|null $runtime
+     * @param SearchShareStore|null $shareStore
+     * @param string $assetDirectory Explicit asset directory, or empty for automatic resolution.
+     * @param callable|null $htmlRenderer
+     * @param string $assetUrlPrefix Explicit browser prefix, or empty to infer deckcore/flowdesk.
+     * @param string $publicDirectory Host public/document-root directory used for asset detection.
+     */
     public function __construct(
         ?AdminRuntime $runtime = null,
         ?SearchShareStore $shareStore = null,
         $assetDirectory = '',
-        ?callable $htmlRenderer = null
+        ?callable $htmlRenderer = null,
+        $assetUrlPrefix = '',
+        $publicDirectory = ''
     ) {
         $this->runtime = $runtime;
         $this->shareStore = $shareStore;
         $this->assetDirectory = (string)$assetDirectory;
         $this->htmlRenderer = $htmlRenderer;
+        $this->assetUrlPrefix = trim((string)$assetUrlPrefix);
+        $this->publicDirectory = trim((string)$publicDirectory);
     }
 
     /**
@@ -49,7 +67,11 @@ class HostHandler
      */
     public function registerRoutes(HttpDispatcher $dispatcher, $shellPrefix = '/flowdesk', $apiPrefix = '/api/flowdesk/admin')
     {
-        $shell = rtrim((string)$shellPrefix, '/');
+        $shell = '/' . trim((string)$shellPrefix, '/');
+        if ($shell === '/') {
+            $shell = '';
+        }
+        $this->shellPrefix = $shell;
         $api = rtrim((string)$apiPrefix, '/');
         $self = $this;
 
@@ -113,7 +135,7 @@ class HostHandler
         $module = trim((string)$request->attribute('module', $request->input('module', '')), '/');
         $resource = trim((string)$request->attribute('resource', $request->input('resource', '')), '/');
         $entry = trim((string)$request->attribute('entry', $request->input('entry', 'index')), '/');
-        $path = '/flowdesk/' . $module . '/' . $resource . '/' . ($entry === '' ? 'index' : $entry);
+        $path = $this->shellPrefix . '/' . $module . '/' . $resource . '/' . ($entry === '' ? 'index' : $entry);
         return $this->renderAdmin($this->runtime()->bootstrap((string)$request->query('tab', ''), $path));
     }
 
@@ -207,7 +229,10 @@ class HostHandler
 
     private function defaultAdminHtml($pageTitle, $assetVersion, $bootstrapJson)
     {
-        $preloadTags = $this->initialModulePreloadTags('/static/flowdesk', $assetVersion);
+        $assetBaseUrl = $this->resolveAssetUrlPrefix();
+        $assetBaseUrlHtml = htmlspecialchars($assetBaseUrl, ENT_QUOTES, 'UTF-8');
+        $assetEntryJson = ScriptJson::encode($assetBaseUrl . '/flowdesk.es.js?v=' . $assetVersion);
+        $preloadTags = $this->initialModulePreloadTags($assetBaseUrl, $assetVersion);
         $bootShellStyles = $this->inlineBootShellStyles();
         $bootShellMarkup = $this->inlineBootShellMarkup();
 
@@ -219,14 +244,14 @@ class HostHandler
             . "    <title>{$pageTitle}</title>\n"
             . "    <link rel=\"icon\" href=\"data:,\">\n"
             . $preloadTags
-            . "    <link rel=\"stylesheet\" href=\"/static/flowdesk/flowdesk.css?v={$assetVersion}\">\n"
+            . "    <link rel=\"stylesheet\" href=\"{$assetBaseUrlHtml}/flowdesk.css?v={$assetVersion}\">\n"
             . $bootShellStyles
             . "</head>\n"
             . "<body>\n"
             . "<script id=\"flowdesk-bootstrap\" type=\"application/json\" data-asset-version=\"{$assetVersion}\">{$bootstrapJson}</script>\n"
             . "<div id=\"flowdesk-admin-root\">{$bootShellMarkup}</div>\n"
             . "<script type=\"module\">\n"
-            . "    import { mount } from \"/static/flowdesk/flowdesk.es.js?v={$assetVersion}\";\n"
+            . "    import { mount } from {$assetEntryJson};\n"
             . "    (function () {\n"
             . "        var root = document.getElementById('flowdesk-admin-root');\n"
             . "        var bootstrapScript = document.getElementById('flowdesk-bootstrap');\n"
@@ -262,7 +287,8 @@ class HostHandler
     private function initialModulePreloadTags($assetBaseUrl, $assetVersion)
     {
         $base = rtrim((string)$assetBaseUrl, '/');
-        $tags = "    <link rel=\"modulepreload\" href=\"{$base}/flowdesk.es.js?v={$assetVersion}\">\n";
+        $safeBase = htmlspecialchars($base, ENT_QUOTES, 'UTF-8');
+        $tags = "    <link rel=\"modulepreload\" href=\"{$safeBase}/flowdesk.es.js?v={$assetVersion}\">\n";
         foreach ($this->resolveInitialChunkFiles() as $chunkFile) {
             $safeHref = htmlspecialchars($base . '/' . ltrim($chunkFile, '/'), ENT_QUOTES, 'UTF-8');
             $tags .= "    <link rel=\"modulepreload\" href=\"{$safeHref}\">\n";
@@ -367,21 +393,133 @@ class HostHandler
         return $this->runtime !== null ? $this->runtime : new AdminRuntime();
     }
 
+    /**
+     * Resolve the published asset directory, preferring the current installer
+     * target (public/static/deckcore) while retaining legacy FlowDesk installs.
+     *
+     * @return string
+     */
     private function flowDeskAssetDirectory()
     {
         if ($this->assetDirectory !== '') {
             return rtrim($this->assetDirectory, '/\\');
         }
+        $publicDirectory = $this->resolvePublicDirectory();
+        if ($publicDirectory !== '' && is_dir($publicDirectory . '/static/deckcore')) {
+            return $publicDirectory . '/static/deckcore';
+        }
         return rtrim(HostRuntime::rootPath(), '/\\') . '/public/static/flowdesk';
+    }
+
+    /**
+     * Resolve the browser-facing asset base URL. An explicit constructor/config
+     * prefix always wins; otherwise the published directory determines the URL.
+     *
+     * @return string
+     */
+    private function resolveAssetUrlPrefix()
+    {
+        $configured = trim($this->assetUrlPrefix);
+        if ($configured === '') {
+            foreach (['assetUrlPrefix', 'deckcore.assetUrlPrefix', 'flowdesk.assetUrlPrefix'] as $key) {
+                $value = HostRuntime::config($key, '');
+                if (is_string($value) && trim($value) !== '') {
+                    $configured = trim($value);
+                    break;
+                }
+            }
+        }
+        if ($configured !== '') {
+            return rtrim($configured, '/');
+        }
+
+        $inferred = $this->assetUrlPrefixFromDirectory($this->flowDeskAssetDirectory());
+        if ($inferred !== '') {
+            return $inferred;
+        }
+        $publicDirectory = $this->resolvePublicDirectory();
+        if ($publicDirectory !== '' && is_dir($publicDirectory . '/static/deckcore')) {
+            return '/static/deckcore';
+        }
+        return '/static/flowdesk';
+    }
+
+    /**
+     * Infer /static/deckcore or /static/flowdesk from a known published path.
+     *
+     * @param string $directory
+     * @return string
+     */
+    private function assetUrlPrefixFromDirectory($directory)
+    {
+        $normalized = str_replace('\\', '/', rtrim((string)$directory, '/\\'));
+        if (preg_match('#/static/deckcore$#', $normalized) === 1) {
+            return '/static/deckcore';
+        }
+        if (preg_match('#/static/flowdesk$#', $normalized) === 1) {
+            return '/static/flowdesk';
+        }
+        return '';
+    }
+
+    /**
+     * Resolve the host public/document-root directory used for installer auto-detection.
+     *
+     * @return string
+     */
+    private function resolvePublicDirectory()
+    {
+        $candidates = [];
+        if ($this->publicDirectory !== '') {
+            $candidates[] = $this->publicDirectory;
+        }
+        foreach (['publicDir', 'documentRoot', 'deckcore.publicDir', 'flowdesk.publicDir'] as $key) {
+            $value = HostRuntime::config($key, '');
+            if (is_string($value) && trim($value) !== '') {
+                $candidates[] = trim($value);
+            }
+        }
+        if ($this->assetDirectory !== '') {
+            $normalized = str_replace('\\', '/', rtrim($this->assetDirectory, '/\\'));
+            if (preg_match('#^(.*)/static/(?:deckcore|flowdesk)$#', $normalized, $matches) === 1) {
+                $candidates[] = $matches[1];
+            }
+        }
+        $rootPath = rtrim(HostRuntime::rootPath(), '/\\');
+        if ($rootPath !== '') {
+            $candidates[] = $rootPath . '/public';
+        }
+
+        $seen = [];
+        foreach ($candidates as $candidate) {
+            $candidate = rtrim((string)$candidate, '/\\');
+            if ($candidate === '' || isset($seen[$candidate])) {
+                continue;
+            }
+            $seen[$candidate] = true;
+            if (is_dir($candidate)) {
+                return $candidate;
+            }
+        }
+        return '';
     }
 
     private function currentDeckCorePath(RequestContext $request)
     {
         $path = '/' . trim($request->path(), '/');
-        if ($path === '/flowdesk' || $path === '/flowdesk/admin/index' || $path === '/flowdesk/legacy/index') {
+        $shell = $this->shellPrefix;
+        $shellRoot = $shell === '' ? '/' : $shell;
+        if (
+            $path === $shellRoot
+            || $path === $shell . '/admin/index'
+            || $path === $shell . '/legacy/index'
+        ) {
             return '';
         }
-        return strpos($path, '/flowdesk/') === 0 ? $path : '';
+        if ($shell === '') {
+            return $path;
+        }
+        return strpos($path, $shell . '/') === 0 ? $path : '';
     }
 
     private function jsonPayload(RequestContext $request, $maxBytes = 0)

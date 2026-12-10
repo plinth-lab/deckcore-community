@@ -109,7 +109,14 @@ class ReportMath
             if ($operator === '*') {
                 $value *= $right;
             } else {
-                $value = abs((float)$right) < 0.0000001 ? null : $value / $right;
+                if (abs((float)$right) < 0.0000001) {
+                    // Preserve the invalid operation for the entire expression so a
+                    // following addition cannot turn the null into zero.
+                    $this->nullOperation = true;
+                    $value = null;
+                } else {
+                    $value = $value / $right;
+                }
             }
         }
         return $value;

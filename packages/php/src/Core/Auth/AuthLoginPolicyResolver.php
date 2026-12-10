@@ -162,7 +162,7 @@ class AuthLoginPolicyResolver
         if (!is_array($methods)) {
             throw new \InvalidArgumentException('Login methods must be an array');
         }
-        $supported = ['external', 'local', 'feishu', 'feishu_in_app', 'oidc'];
+        $supported = ['external', 'local', 'feishu', 'feishu_in_app', 'oidc', 'wecom', 'dingtalk'];
         foreach ($methods as $method) {
             if (!is_string($method) || !in_array($method, $supported, true)) {
                 throw new \InvalidArgumentException('Unsupported login method');

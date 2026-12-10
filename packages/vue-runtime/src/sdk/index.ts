@@ -38,6 +38,8 @@ export {
 
 export type { FlowDeskCustomPageContext } from '../custom-pages/types'
 
+export type { FlowDeskRequestOptions } from '../services/http'
+
 export {
   registerDeckCoreCustomField,
   resolveDeckCoreCustomField,
@@ -90,6 +92,8 @@ export type {
   FlowDeskOptionResponse,
   FlowDeskOptionSortMode,
   FlowDeskPageSchema,
+  FlowDeskSearchPreset,
+  FlowDeskSearchPresetLayout,
   FlowDeskRuleCondition,
   FlowDeskRuleGroup,
   DeckCoreSelectionTableColumn,
@@ -99,6 +103,7 @@ export type {
   FlowDeskStructuredRowField,
   DeckCoreStructuredRowsConfig,
   DeckCoreTable,
+  DeckCoreTableColumnPreferences,
   DeckCoreTableFreeze,
   DeckCoreTableLayout,
   DeckCoreTablePreferences

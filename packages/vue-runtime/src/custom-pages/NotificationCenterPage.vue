@@ -13,14 +13,20 @@
           label="仅看未读"
           @update:model-value="unreadOnly = $event === true; loadList()"
         />
-        <span :title="feishuBound ? '开启后站内消息同步发到飞书' : '请先在「数据导出」页绑定飞书账号'">
+        <div class="fd-notify-page__sync-control">
           <FdCheckbox
             :model-value="feishuSync"
             label="飞书同步通知"
-            :disabled="savingPrefs"
-            @update:model-value="feishuSync = $event === true; toggleFeishuSync()"
+            :disabled="savingPrefs || !feishuBound"
+            @update:model-value="onFeishuSyncChange"
           />
-        </span>
+          <span
+            v-if="!feishuBound"
+            class="fd-notify-page__sync-hint"
+          >
+            请先绑定飞书账号后再开启同步
+          </span>
+        </div>
         <FdButton size="sm" class="fd-refresh-btn" :loading="loading" @click="loadList">
           刷新
         </FdButton>
@@ -28,6 +34,12 @@
           全部已读
         </FdButton>
       </div>
+    </div>
+
+    <div v-if="loadError" class="fd-notify-page__load-error" role="alert">
+      <AlertTriangle :size="15" aria-hidden="true" />
+      <span class="fd-notify-page__load-error-text">{{ loadError }}</span>
+      <FdButton size="sm" variant="secondary" @click="loadList">重试</FdButton>
     </div>
 
     <div class="fd-notify-page__filters">
@@ -56,7 +68,7 @@
         <tbody>
           <tr v-if="!filteredItems.length">
             <td colspan="7" class="fd-notify-page__empty-cell">
-              {{ loading ? '加载中...' : '暂无站内消息' }}
+              {{ emptyTableText }}
             </td>
           </tr>
           <tr v-for="row in filteredItems" :key="row.id">
@@ -95,8 +107,9 @@
 
 <script setup lang="ts">
 import { computed, onActivated, onMounted, ref } from 'vue'
+import { AlertTriangle } from '@lucide/vue'
 import { FdButton, FdCheckbox, FdRadioGroup, FdTag } from '../ui'
-import { requestJson } from '../services/http'
+import { flowDeskErrorMessage, requestJson } from '../services/http'
 import { flowDeskMessage } from '../services/flowDeskAlert'
 
 defineOptions({ name: 'NotificationCenterPage' })
@@ -123,6 +136,7 @@ interface NotificationRow {
 }
 
 const loading = ref(false)
+const loadError = ref('')
 const unreadOnly = ref(false)
 const categoryFilter = ref('')
 const feishuSync = ref(false)
@@ -134,6 +148,16 @@ const unreadCount = ref(0)
 const filteredItems = computed(() => {
   if (!categoryFilter.value) return items.value
   return items.value.filter((x) => x.category === categoryFilter.value)
+})
+
+const emptyTableText = computed(() => {
+  if (loading.value) {
+    return '加载中...'
+  }
+  if (loadError.value) {
+    return '消息加载失败，请点击上方「重试」'
+  }
+  return '暂无站内消息'
 })
 
 function categoryLabel(cat: string): string {
@@ -160,6 +184,7 @@ function broadcastUnread(count: number) {
 
 async function loadList() {
   loading.value = true
+  loadError.value = ''
   try {
     const data = await requestJson<{
       items?: NotificationRow[]
@@ -171,15 +196,31 @@ async function loadList() {
     })
     items.value = Array.isArray(data?.items) ? data.items : []
     unreadCount.value = Number(data?.unread_count || 0)
-    feishuSync.value = !!data?.feishu_sync
     feishuBound.value = !!data?.feishu_bound
+    feishuSync.value = feishuBound.value && !!data?.feishu_sync
     broadcastUnread(unreadCount.value)
+  } catch (err) {
+    loadError.value = flowDeskErrorMessage(err, '加载站内消息失败，请稍后重试')
   } finally {
     loading.value = false
   }
 }
 
+function onFeishuSyncChange(value: unknown) {
+  if (!feishuBound.value) {
+    flowDeskMessage.warning('请先绑定飞书账号后再开启同步')
+    return
+  }
+  feishuSync.value = value === true
+  void toggleFeishuSync()
+}
+
 async function toggleFeishuSync() {
+  if (!feishuBound.value) {
+    feishuSync.value = false
+    flowDeskMessage.warning('请先绑定飞书账号后再开启同步')
+    return
+  }
   const prev = !feishuSync.value
   savingPrefs.value = true
   try {
@@ -197,24 +238,38 @@ async function toggleFeishuSync() {
 }
 
 async function markOneRead(id: number) {
-  const data = await requestJson<{ items?: NotificationRow[]; unread_count?: number }>('/api/flowdesk/notifications/read', {
-    method: 'POST',
-    body: { id, unread_only: unreadOnly.value ? 1 : 0, limit: 80 }
-  })
-  items.value = Array.isArray(data?.items) ? data.items : items.value
-  unreadCount.value = Number(data?.unread_count || 0)
-  broadcastUnread(unreadCount.value)
+  try {
+    const data = await requestJson<{
+      items?: NotificationRow[]
+      unread_count?: number
+    }>('/api/flowdesk/notifications/read', {
+      method: 'POST',
+      body: { id, unread_only: unreadOnly.value ? 1 : 0, limit: 80 }
+    })
+    items.value = Array.isArray(data?.items) ? data.items : items.value
+    unreadCount.value = Number(data?.unread_count || 0)
+    broadcastUnread(unreadCount.value)
+  } catch (err) {
+    flowDeskMessage.error(flowDeskErrorMessage(err, '标记消息已读失败'))
+  }
 }
 
 async function markAllRead() {
-  const data = await requestJson<{ items?: NotificationRow[]; unread_count?: number }>('/api/flowdesk/notifications/read', {
-    method: 'POST',
-    body: { all: true, unread_only: unreadOnly.value ? 1 : 0, limit: 80 }
-  })
-  items.value = Array.isArray(data?.items) ? data.items : items.value
-  unreadCount.value = Number(data?.unread_count || 0)
-  broadcastUnread(unreadCount.value)
-  flowDeskMessage.success('已全部标为已读')
+  try {
+    const data = await requestJson<{
+      items?: NotificationRow[]
+      unread_count?: number
+    }>('/api/flowdesk/notifications/read', {
+      method: 'POST',
+      body: { all: true, unread_only: unreadOnly.value ? 1 : 0, limit: 80 }
+    })
+    items.value = Array.isArray(data?.items) ? data.items : items.value
+    unreadCount.value = Number(data?.unread_count || 0)
+    broadcastUnread(unreadCount.value)
+    flowDeskMessage.success('已全部标为已读')
+  } catch (err) {
+    flowDeskMessage.error(flowDeskErrorMessage(err, '全部标记已读失败'))
+  }
 }
 
 async function openTarget(row: NotificationRow) {
@@ -282,6 +337,36 @@ onActivated(() => {
   display: flex;
   align-items: center;
   gap: 12px;
+}
+
+.fd-notify-page__sync-control {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.fd-notify-page__sync-hint {
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--fd-warning-strong, #b45309);
+  white-space: nowrap;
+}
+
+.fd-notify-page__load-error {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border: 1px solid var(--fd-danger-soft, #fecaca);
+  border-radius: 6px;
+  background: var(--fd-danger-soft, #fef2f2);
+  color: var(--fd-danger, #b91c1c);
+  font-size: 12px;
+}
+
+.fd-notify-page__load-error-text {
+  flex: 1;
+  min-width: 0;
 }
 
 .fd-notify-page__filters {

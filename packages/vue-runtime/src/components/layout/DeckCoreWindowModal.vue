@@ -16,6 +16,9 @@
       :style="boxStyle"
       role="dialog"
       aria-modal="true"
+      :aria-labelledby="titleId"
+      tabindex="-1"
+      @keydown="handleTabKeydown"
     >
       <!-- 顶部标题栏：拖拽移动 + 双击内容区全屏 -->
       <div
@@ -25,7 +28,7 @@
         @dblclick.prevent="toggleFullscreen"
       >
         <div class="fd-wmodal__title-wrap">
-          <span class="fd-wmodal__title">{{ title }}</span>
+          <span :id="titleId" class="fd-wmodal__title">{{ title }}</span>
           <span class="fd-wmodal__hint">拖动移动 · 双击全屏 · 拖边缩放</span>
         </div>
         <div class="fd-wmodal__controls" @mousedown.stop>
@@ -83,7 +86,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, useId, watch } from 'vue'
 import { isDomElementVisible, registerFlowDeskModal, type ModalStackHandle } from '../../services/modalStack'
 
 defineOptions({ name: 'DeckCoreWindowModal' })
@@ -125,7 +128,22 @@ const isFullscreen = ref(false)
 const dragging = ref(false)
 const resizing = ref(false)
 const modalZIndex = ref(60)
+const titleId = `fd-wmodal-title-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`
+const FOCUSABLE_SELECTOR = [
+  'a[href]',
+  'area[href]',
+  'button:not([disabled])',
+  'input:not([disabled]):not([type="hidden"])',
+  'select:not([disabled])',
+  'textarea:not([disabled])',
+  'iframe',
+  'object',
+  'embed',
+  '[contenteditable="true"]',
+  '[tabindex]:not([tabindex="-1"])'
+].join(',')
 let modalStackHandle: ModalStackHandle | null = null
+let previouslyFocusedElement: HTMLElement | null = null
 
 function resolveTeleportTarget() {
   const anchor = anchorRef.value
@@ -144,6 +162,54 @@ function resolveTeleportTarget() {
 onMounted(() => {
   resolveTeleportTarget()
 })
+
+function captureFocusOrigin() {
+  if (typeof document === 'undefined') return
+  const active = document.activeElement
+  previouslyFocusedElement = active instanceof HTMLElement ? active : null
+}
+
+function focusModalContainer() {
+  boxRef.value?.focus({ preventScroll: true })
+}
+
+function restoreFocusOrigin() {
+  const target = previouslyFocusedElement
+  previouslyFocusedElement = null
+  if (!target || !target.isConnected || typeof target.focus !== 'function') return
+  target.focus({ preventScroll: true })
+}
+
+function getFocusableElements(): HTMLElement[] {
+  const root = boxRef.value
+  if (!root) return []
+  return Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter((element) => (
+    !element.hasAttribute('hidden')
+    && element.getAttribute('aria-hidden') !== 'true'
+  ))
+}
+
+function handleTabKeydown(event: KeyboardEvent) {
+  if (event.key !== 'Tab' || !props.modelValue) return
+  const focusable = getFocusableElements()
+  if (focusable.length === 0) {
+    event.preventDefault()
+    focusModalContainer()
+    return
+  }
+  const activeIndex = focusable.indexOf(document.activeElement as HTMLElement)
+  if (event.shiftKey) {
+    if (activeIndex <= 0) {
+      event.preventDefault()
+      focusable[focusable.length - 1]?.focus()
+    }
+    return
+  }
+  if (activeIndex === -1 || activeIndex === focusable.length - 1) {
+    event.preventDefault()
+    focusable[0]?.focus()
+  }
+}
 
 function syncModalStackRegistration(open: boolean) {
   if (open) {
@@ -208,13 +274,16 @@ watch(
     }
     syncModalStackRegistration(open)
     if (open) {
+      captureFocusOrigin()
       isFullscreen.value = !!props.fullscreen
       nextTick(() => {
         initGeometry()
+        focusModalContainer()
         emit('opened')
       })
     } else if (prevOpen) {
       emit('closed')
+      void nextTick(restoreFocusOrigin)
     }
   },
   { immediate: true }
@@ -351,6 +420,7 @@ function onBackdropClick() {
 onUnmounted(() => {
   syncModalStackRegistration(false)
   onMouseUp()
+  restoreFocusOrigin()
 })
 </script>
 

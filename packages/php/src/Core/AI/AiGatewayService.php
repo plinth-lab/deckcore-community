@@ -15,12 +15,17 @@ namespace Plinth\DeckCore\Core\AI;
  *    拒绝私网/回环/CGNAT(含阿里云元数据 100.100.100.200)/链路本地/IPv6 ULA/IPv4-mapped 地址，
  *    通过 CURLOPT_RESOLVE 固定已校验 IP 且禁用代理与 302 跳转，并用 CURLOPT_WRITEFUNCTION 限制响应 ≤4 MiB；
  * 5. 入站高危恶意意图规则拦截（辅助拦截与审计打标）。
+ * 6. 入站消息数量/单条长度与输出 max_tokens 均有服务端硬上限，避免单次请求无限放大成本。
  */
 class AiGatewayService
 {
     const POLICY_BUILTIN_ONLY = 'builtin_only';
     const POLICY_BUILTIN_OR_BYOK = 'builtin_or_byok';
     const MAX_RESPONSE_BYTES = 4194304; // 4 MiB
+    const MAX_MESSAGES = 30;
+    const MAX_MESSAGE_LENGTH = 8000;
+    const DEFAULT_MAX_TOKENS = 4096;
+    const MAX_MAX_TOKENS = 4096;
 
     /** @var array{url:string,api_key:string,model:string,trusted_internal:bool} */
     private $builtinProvider;
@@ -160,14 +165,21 @@ class AiGatewayService
         if ($host === '' || $host === 'localhost' || substr($host, -6) === '.local' || substr($host, -9) === '.internal') {
             return ['ok' => false, 'error' => '禁止访问本机或内网域名'];
         }
+        if ($this->isNonCanonicalNumericIpLiteral($host)) {
+            return ['ok' => false, 'error' => '禁止使用非规范的数值 IP 字面量'];
+        }
         if (!empty($this->byokHostAllowlist) && !in_array($host, $this->byokHostAllowlist, true)) {
             return ['ok' => false, 'error' => '该域名不在允许的自用 AI 外部域名白名单内'];
         }
-        if (filter_var($host, FILTER_VALIDATE_IP) !== false) {
+        if (@inet_pton($host) !== false) {
             if ($this->isForbiddenIp($host)) {
                 return ['ok' => false, 'error' => '禁止访问内网、回环、CGNAT 或保留 IP 地址'];
             }
-            return ['ok' => true, 'host' => $host, 'port' => $port, 'pinned_ip' => $host];
+            $pinnedIp = $this->canonicalizeIp($host);
+            if ($pinnedIp === '') {
+                return ['ok' => false, 'error' => '无效的 API URL IP 地址'];
+            }
+            return ['ok' => true, 'host' => $host, 'port' => $port, 'pinned_ip' => $pinnedIp];
         }
 
         $ips = $this->resolveAllIps($host);
@@ -179,7 +191,11 @@ class AiGatewayService
                 return ['ok' => false, 'error' => '域名解析到受限内网或保留 IP，已拦截（防 SSRF）'];
             }
         }
-        return ['ok' => true, 'host' => $host, 'port' => $port, 'pinned_ip' => $ips[0]];
+        $pinnedIp = $this->canonicalizeIp($ips[0]);
+        if ($pinnedIp === '') {
+            return ['ok' => false, 'error' => '域名解析结果不是有效 IP'];
+        }
+        return ['ok' => true, 'host' => $host, 'port' => $port, 'pinned_ip' => $pinnedIp];
     }
 
     /**
@@ -192,6 +208,9 @@ class AiGatewayService
      */
     public function forwardChat($featureKey, array $messages, array $options = [])
     {
+        $this->assertMessageBudget($messages);
+        $maxTokens = $this->normalizeMaxTokens($options);
+
         $policy = isset($this->featurePolicies[$featureKey])
             ? $this->featurePolicies[$featureKey]
             : self::POLICY_BUILTIN_ONLY;
@@ -242,7 +261,11 @@ class AiGatewayService
                     'content' => (string) $options['internal_context'],
                 ]);
             }
-            $payload = ['model' => $model, 'messages' => $outboundMessages];
+            $payload = [
+                'model' => $model,
+                'messages' => $outboundMessages,
+                'max_tokens' => $maxTokens,
+            ];
             if (!empty($options['tools']) && is_array($options['tools'])) {
                 $payload['tools'] = $options['tools'];
             }
@@ -266,7 +289,11 @@ class AiGatewayService
                     'content' => $this->redactOutboundText($msg['content']),
                 ];
             }
-            $payload = ['model' => $model, 'messages' => $outboundMessages];
+            $payload = [
+                'model' => $model,
+                'messages' => $outboundMessages,
+                'max_tokens' => $maxTokens,
+            ];
         }
 
         $headers = ['Content-Type: application/json', 'Accept: application/json'];
@@ -292,6 +319,119 @@ class AiGatewayService
             'trusted_internal' => $isTrustedBuiltin,
             'data' => $decoded,
         ];
+    }
+
+    /**
+     * Reject oversized chat payloads before prompt inspection or provider calls.
+     *
+     * @param array<int, array{role?:string,content?:string}> $messages
+     * @return void
+     * @throws \InvalidArgumentException When the message count or one message exceeds the budget.
+     */
+    private function assertMessageBudget(array $messages)
+    {
+        if (count($messages) > self::MAX_MESSAGES) {
+            throw new \InvalidArgumentException(
+                'messages must contain at most ' . self::MAX_MESSAGES . ' items'
+            );
+        }
+        foreach ($messages as $msg) {
+            if (!is_array($msg)) {
+                throw new \InvalidArgumentException('Each message must be an object');
+            }
+            $content = array_key_exists('content', $msg) ? $msg['content'] : '';
+            if (is_array($content) || is_object($content)) {
+                throw new \InvalidArgumentException('message.content must be a string');
+            }
+            $content = (string) $content;
+            $length = $this->messageLength($content);
+            if ($length > self::MAX_MESSAGE_LENGTH) {
+                throw new \InvalidArgumentException(
+                    'message.content must be at most ' . self::MAX_MESSAGE_LENGTH . ' characters'
+                );
+            }
+        }
+    }
+
+    /**
+     * Count UTF-8 characters without requiring ext-mbstring at runtime.
+     *
+     * @param string $content
+     * @return int
+     */
+    private function messageLength($content)
+    {
+        if (function_exists('mb_strlen')) {
+            $length = mb_strlen($content, 'UTF-8');
+            if ($length !== false) {
+                return (int) $length;
+            }
+        }
+        $matches = [];
+        $count = preg_match_all('/./us', $content, $matches);
+        return $count === false ? strlen($content) : (int) $count;
+    }
+
+    /**
+     * Normalize the output budget without allowing callers to raise the server cap.
+     *
+     * @param array<string, mixed> $options
+     * @return int
+     * @throws \InvalidArgumentException When max_tokens is not a positive integer.
+     */
+    private function normalizeMaxTokens(array $options)
+    {
+        if (!array_key_exists('max_tokens', $options)
+            || $options['max_tokens'] === null
+            || $options['max_tokens'] === ''
+        ) {
+            return self::DEFAULT_MAX_TOKENS;
+        }
+
+        $raw = $options['max_tokens'];
+        if (is_int($raw)) {
+            $requested = $raw;
+        } elseif (is_float($raw) && floor($raw) === $raw) {
+            $requested = (int) $raw;
+        } elseif (is_string($raw) && preg_match('/^[1-9][0-9]*$/D', $raw) === 1) {
+            $requested = (int) $raw;
+        } else {
+            throw new \InvalidArgumentException('max_tokens must be a positive integer');
+        }
+
+        if ($requested <= 0) {
+            throw new \InvalidArgumentException('max_tokens must be a positive integer');
+        }
+        return min($requested, self::MAX_MAX_TOKENS);
+    }
+
+    /**
+     * Detect numeric hosts that are not canonical dotted-quad IPv4 literals.
+     *
+     * inet_pton() and libc resolvers accept legacy octal, hexadecimal and
+     * shorthand forms inconsistently. Treat every all-numeric host as an IPv4
+     * literal and reject it before either path can reinterpret the address.
+     *
+     * @param string $host
+     * @return bool
+     */
+    private function isNonCanonicalNumericIpLiteral($host)
+    {
+        $labels = explode('.', (string) $host);
+        foreach ($labels as $label) {
+            if (!preg_match('/^(?:[0-9]+|0x[0-9a-f]+)$/iD', $label)) {
+                return false;
+            }
+        }
+        if (!preg_match('/^(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){3}$/D', (string) $host)) {
+            return true;
+        }
+        foreach (explode('.', (string) $host) as $octet) {
+            if ((int) $octet > 255) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
@@ -334,37 +474,120 @@ class AiGatewayService
      */
     private function isForbiddenIp($ip)
     {
-        $clean = strtolower(trim((string) $ip, '[]'));
-        if (strpos($clean, '::ffff:') === 0) {
-            $mapped = substr($clean, 7);
-            if (filter_var($mapped, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) !== false) {
-                $clean = $mapped;
-            }
-        }
-        if (filter_var($clean, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) === false) {
+        $packed = @inet_pton(trim((string) $ip, '[]'));
+        if ($packed === false) {
             return true;
         }
-        if (filter_var($clean, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) !== false) {
-            $long = ip2long($clean);
-            if ($long === false) {
-                return true;
-            }
-            $u = (float) sprintf('%u', $long);
-            // 显式封禁 CGNAT 100.64.0.0/10（含阿里云元数据 100.100.100.200）及测试/基准段
-            $blockedCidrs = [
-                [ip2long('100.64.0.0'), ip2long('100.127.255.255')],
-                [ip2long('192.0.2.0'), ip2long('192.0.2.255')],
-                [ip2long('198.18.0.0'), ip2long('198.19.255.255')],
-            ];
-            foreach ($blockedCidrs as $range) {
-                $lo = (float) sprintf('%u', $range[0]);
-                $hi = (float) sprintf('%u', $range[1]);
-                if ($u >= $lo && $u <= $hi) {
-                    return true;
-                }
-            }
+        if (strlen($packed) === 4) {
+            return $this->isForbiddenIpv4($packed);
         }
-        return false;
+        if (strlen($packed) !== 16) {
+            return true;
+        }
+
+        $zero12 = str_repeat("\0", 12);
+        $first12 = substr($packed, 0, 12);
+        if ($first12 === $zero12) {
+            // ::/128, ::1/128 and IPv4-compatible ::/96 must never be routable.
+            return true;
+        }
+        if (substr($packed, 0, 10) === str_repeat("\0", 10)
+            && substr($packed, 10, 2) === "\xff\xff"
+        ) {
+            // IPv4-mapped addresses inherit every restriction of the embedded IPv4 address.
+            return $this->isForbiddenIpv4(substr($packed, 12, 4));
+        }
+
+        $first = ord($packed[0]);
+        $second = ord($packed[1]);
+        $third = ord($packed[2]);
+        $fourth = ord($packed[3]);
+        if ($first === 0xfe && ($second & 0xc0) === 0x80) {
+            return true; // fe80::/10 link-local
+        }
+        if ($first === 0xfe && ($second & 0xc0) === 0xc0) {
+            return true; // fec0::/10 deprecated site-local
+        }
+        if (($first & 0xfe) === 0xfc) {
+            return true; // fc00::/7 unique-local
+        }
+        if ($first === 0xff) {
+            return true; // ff00::/8 multicast
+        }
+        if ($first === 0x20 && $second === 0x02) {
+            return true; // 2002::/16 6to4
+        }
+        if ($first === 0x20 && $second === 0x01 && $third === 0x0d && $fourth === 0xb8) {
+            return true; // 2001:db8::/32 documentation
+        }
+
+        // Keep fail-closed handling for other reserved IPv6 space while the binary
+        // checks above cover the ranges that vary across PHP filter extension versions.
+        return filter_var(
+            $this->canonicalizeIp($ip),
+            FILTER_VALIDATE_IP,
+            FILTER_FLAG_IPV6 | FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE
+        ) === false;
+    }
+
+    /**
+     * @param string $packed Four-byte packed IPv4 address.
+     * @return bool
+     */
+    private function isForbiddenIpv4($packed)
+    {
+        if (!is_string($packed) || strlen($packed) !== 4) {
+            return true;
+        }
+        $a = ord($packed[0]);
+        $b = ord($packed[1]);
+        $c = ord($packed[2]);
+
+        if ($a === 0 || $a === 10 || $a === 127) {
+            return true; // 0.0.0.0/8, 10.0.0.0/8, 127.0.0.0/8
+        }
+        if ($a === 100 && $b >= 64 && $b <= 127) {
+            return true; // 100.64.0.0/10 CGNAT
+        }
+        if ($a === 169 && $b === 254) {
+            return true; // 169.254.0.0/16 link-local
+        }
+        if ($a === 172 && $b >= 16 && $b <= 31) {
+            return true; // 172.16.0.0/12
+        }
+        if ($a === 192 && $b === 168) {
+            return true; // 192.168.0.0/16
+        }
+        if ($a === 192 && $b === 0 && ($c === 0 || $c === 2)) {
+            return true; // 192.0.0.0/24 and 192.0.2.0/24
+        }
+        if ($a === 192 && $b === 88 && $c === 99) {
+            return true; // 192.88.99.0/24 deprecated 6to4 relay
+        }
+        if ($a === 198 && ($b === 18 || $b === 19)) {
+            return true; // 198.18.0.0/15 benchmark
+        }
+        if ($a === 198 && $b === 51 && $c === 100) {
+            return true; // 198.51.100.0/24 documentation
+        }
+        if ($a === 203 && $b === 0 && $c === 113) {
+            return true; // 203.0.113.0/24 documentation
+        }
+        return $a >= 224; // multicast, reserved and broadcast
+    }
+
+    /**
+     * @param string $ip
+     * @return string
+     */
+    private function canonicalizeIp($ip)
+    {
+        $packed = @inet_pton(trim((string) $ip, '[]'));
+        if ($packed === false) {
+            return '';
+        }
+        $canonical = @inet_ntop($packed);
+        return $canonical === false ? '' : strtolower((string) $canonical);
     }
 
     /**

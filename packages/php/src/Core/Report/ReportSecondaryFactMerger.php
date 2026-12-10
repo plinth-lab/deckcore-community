@@ -351,7 +351,17 @@ class ReportSecondaryFactMerger
     {
         $parts = [];
         foreach ($joinKeys as $key) {
-            $parts[] = array_key_exists($key, $row) && $row[$key] !== null ? (string)$row[$key] : '';
+            if (!array_key_exists($key, $row) || $row[$key] === null) {
+                $parts[] = 'N:';
+                continue;
+            }
+            if (is_scalar($row[$key])) {
+                // Keep scalar join semantics loose while distinguishing SQL NULL from
+                // an actual empty string, which are different grouping values.
+                $parts[] = 'S:' . (string)$row[$key];
+                continue;
+            }
+            $parts[] = 'X:' . serialize($row[$key]);
         }
         return json_encode($parts, JSON_UNESCAPED_UNICODE);
     }

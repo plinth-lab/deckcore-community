@@ -87,10 +87,12 @@ class ReportPageHandler
         return $this->executor->run(function () use ($request) {
             $schema = $this->resolveSchema();
             $params = $this->normalizeParams($request->all(), $schema);
+            $config = $this->resolveConfig();
+            $this->validateDateSpan($params, $schema, $config);
             $decorator = isset($this->spec['resultDecorator']) && is_callable($this->spec['resultDecorator'])
                 ? $this->spec['resultDecorator']
                 : null;
-            return $this->buildRuntime($schema)->data($this->resolveModel(), $params, $decorator);
+            return $this->buildRuntime($schema, $config)->data($this->resolveModel(), $params, $decorator);
         }, $this->apiOptions($request));
     }
 
@@ -103,14 +105,16 @@ class ReportPageHandler
                 }
                 $schema = $this->resolveSchema();
                 $params = $this->normalizeParams($request->all(), $schema);
+                $config = $this->resolveConfig();
+                $this->validateDateSpan($params, $schema, $config);
                 $auditHook = isset($this->spec['auditHook']) && is_callable($this->spec['auditHook'])
                     ? $this->spec['auditHook']
                     : null;
-                $download = $this->buildRuntime($schema)->export(
+                $download = $this->buildRuntime($schema, $config)->export(
                     $this->resolveModel(),
                     $schema,
                     $params,
-                    $this->resolveConfig(),
+                    $config,
                     $auditHook
                 );
                 if (!empty($download['audited'])) {
@@ -197,9 +201,19 @@ class ReportPageHandler
         return ReportRequestPolicy::mergeParams($rawParams, $schema);
     }
 
-    private function buildRuntime(array $schema)
+    /** Enforce the configured date span before the model is called. */
+    private function validateDateSpan(array $params, array $schema, ReportConfigBuilder $config)
     {
-        $config = $this->resolveConfig();
+        $modelConfig = $config->toModelConfig();
+        if (!isset($modelConfig['max_date_span_days']) || (int)$modelConfig['max_date_span_days'] <= 0) {
+            return;
+        }
+        ReportRequestPolicy::validateDateSpan($params, $schema, $modelConfig);
+    }
+
+    private function buildRuntime(array $schema, ?ReportConfigBuilder $config = null)
+    {
+        $config = $config !== null ? $config : $this->resolveConfig();
         $validator = isset($this->spec['validator']) && is_callable($this->spec['validator'])
             ? $this->spec['validator']
             : null;

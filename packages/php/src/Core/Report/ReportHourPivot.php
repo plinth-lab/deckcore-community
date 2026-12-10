@@ -120,10 +120,12 @@ class ReportHourPivot
             }
             $hour = isset($row[$hourKey]) ? (int)$row[$hourKey] : 0;
             $keyParts = [];
+            $groupKeys = [];
             foreach ($context['plan']['dimensions'] as $dimension) {
                 if ($dimension === $hourKey) {
                     continue;
                 }
+                $groupKeys[(string)$dimension] = true;
                 $keyParts[$dimension] = isset($row[$dimension]) ? $row[$dimension] : '';
             }
             $key = md5(json_encode($keyParts));
@@ -138,6 +140,11 @@ class ReportHourPivot
                     continue;
                 }
                 if ($field === $hourKey) {
+                    continue;
+                }
+                // Dimension values identify the group; numeric dimensions must never be
+                // accumulated as metrics when hourly source rows share the same key.
+                if (isset($groupKeys[(string)$field])) {
                     continue;
                 }
                 if (!isset($result[$key][$field])) {

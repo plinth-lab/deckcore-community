@@ -130,6 +130,7 @@ class ApiEndpointExecutor
         if ($requestUri === '' && isset($_SERVER['REQUEST_URI'])) {
             $requestUri = (string)$_SERVER['REQUEST_URI'];
         }
+        $requestUri = $this->sanitizeRequestUri($requestUri);
         $marker = $traceId !== '' ? ' [' . $traceId . ']' : '';
         $message = '[' . $prefix . ']' . $marker . ' ' . $requestUri . ' | '
             . get_class($exception) . ': ' . $exception->getMessage()
@@ -140,5 +141,29 @@ class ApiEndpointExecutor
             return;
         }
         error_log($message);
+    }
+
+    /**
+     * Remove URL query and fragment payloads before exception logging.
+     *
+     * Tokens and signatures frequently appear in query parameters, so preserving individual
+     * parameter names would still make it too easy to miss a sensitive alias. Logging only the
+     * path is the safe default; raw control characters are also removed to prevent log forging.
+     *
+     * @param string $requestUri
+     * @return string
+     */
+    private function sanitizeRequestUri($requestUri)
+    {
+        $requestUri = str_replace(["\r", "\n", "\0"], '', (string)$requestUri);
+        $fragmentPosition = strpos($requestUri, '#');
+        if ($fragmentPosition !== false) {
+            $requestUri = substr($requestUri, 0, $fragmentPosition);
+        }
+        $queryPosition = strpos($requestUri, '?');
+        if ($queryPosition !== false) {
+            $requestUri = substr($requestUri, 0, $queryPosition);
+        }
+        return $requestUri;
     }
 }

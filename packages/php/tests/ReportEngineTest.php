@@ -65,6 +65,20 @@ class ReportEngineTestHarness
         }
         throw new \RuntimeException($message);
     }
+
+    public function throwsInstance($callback, $className, $message)
+    {
+        $this->checks++;
+        try {
+            call_user_func($callback);
+        } catch (\Throwable $error) {
+            if (!($error instanceof $className)) {
+                throw new \RuntimeException($message . '; actual=' . get_class($error));
+            }
+            return $error;
+        }
+        throw new \RuntimeException($message . '; no exception thrown');
+    }
 }
 
 /** PSR-16 形态的测试存储，仅验证 get/set/delete 契约。 */
@@ -89,6 +103,33 @@ class ReportEngineTestPsr16Store
     {
         unset($this->values[$key]);
         return true;
+    }
+}
+
+/** 真实 reportRows() 契约替身，可返回附加汇总、合计与摘要数据。 */
+class ReportEngineTestReportModel
+{
+    public $calls = 0;
+    public $lastParams = [];
+    private $columns;
+    private $rows;
+    private $extras;
+
+    public function __construct(array $columns, array $rows, array $extras = [])
+    {
+        $this->columns = $columns;
+        $this->rows = $rows;
+        $this->extras = $extras;
+    }
+
+    public function reportRows(array $params)
+    {
+        $this->calls++;
+        $this->lastParams = $params;
+        return array_merge([
+            'columns' => $this->columns,
+            'rows' => $this->rows,
+        ], $this->extras);
     }
 }
 
@@ -176,6 +217,28 @@ try {
     $test->same(20, $pivoted[0]['income_hr5'], '小时 5 指标应落位');
     $hiddenHour = \Plinth\DeckCore\Core\Report\ReportHourPivot::hideHourValue($pivoted, $configuredHour);
     $test->trueValue(!isset($hiddenHour[0]['reg_hour']), '输出前应隐藏 reg_hour 内部维度');
+    $numericDimensionPivot = \Plinth\DeckCore\Core\Report\ReportHourPivot::pivotRows([
+        ['shop_id' => 123, 'reg_date' => '2026-12-01', 'reg_hour' => 2, 'income_hr2' => 5],
+        ['shop_id' => 123, 'reg_date' => '2026-12-01', 'reg_hour' => 4, 'income_hr4' => 7],
+    ], [
+        'config' => $configuredHour,
+        'plan' => ['dimensions' => ['reg_hour', 'shop_id', 'reg_date']],
+    ]);
+    $test->same(1, count($numericDimensionPivot), '数值维度相同的小时行应折叠为一行');
+    $test->same(123, $numericDimensionPivot[0]['shop_id'], '数值维度 shop_id 不得被当作指标累加');
+    $test->same(5, $numericDimensionPivot[0]['income_hr2'], '数值维度存在时小时指标仍应正确落位');
+    $test->same(
+        7,
+        $numericDimensionPivot[0]['income_hr4'],
+        '数值维度存在时后续小时指标仍应正确落位'
+    );
+
+    // ReportMath：除零后的 null 必须贯穿后续加减运算，不能复活为零加常数。
+    $test->same(
+        null,
+        \Plinth\DeckCore\Core\Report\ReportMath::calculate('a / b + 1', ['a' => 10, 'b' => 0]),
+        '除零结果在后续加法中必须保持 null'
+    );
 
     // Filter dateFilterKey：配置优先、参数可用，并保留旧 _recdate 约定。
     $legacySchema = \Plinth\DeckCore\Core\Filter\Filter::dateRange('_recdate')
@@ -321,6 +384,252 @@ try {
             ['duplicate_policy' => 'error']
         );
     }, 'duplicate_policy=error 应拒绝重复复合键');
+
+    $nullAndEmptyMerged = \Plinth\DeckCore\Core\Report\ReportSecondaryFactMerger::mergeRows(
+        [
+            ['reg_date' => '2026-12-01', 'shop_id' => null],
+            ['reg_date' => '2026-12-01', 'shop_id' => ''],
+        ],
+        [
+            ['reg_date' => '2026-12-01', 'shop_id' => null, 'cost' => 10],
+            ['reg_date' => '2026-12-01', 'shop_id' => '', 'cost' => 20],
+        ],
+        ['reg_date', 'shop_id']
+    );
+    $test->same(10, $nullAndEmptyMerged[0]['cost'], 'NULL 复合键必须与空字符串复合键分开匹配');
+    $test->same(20, $nullAndEmptyMerged[1]['cost'], '空字符串复合键不得被 NULL 事实覆盖');
+
+    // ReportPageHandler：超过 maxDateSpanDays 时必须在调用 Model 前拒绝。
+    $dateFilters = [[
+        'key' => 'stat_date',
+        'type' => 'dateRange',
+        'defaultValue' => [],
+    ]];
+    $dateSpanSchema = ['key' => 'report.date_span', 'filters' => $dateFilters];
+    $dateSpanModel = new ReportEngineTestReportModel([], []);
+    $dateSpanConfig = \Plinth\DeckCore\Core\Report\ReportConfigBuilder::make('report.date_span', '日期跨度')
+        ->filterSchema($dateFilters)
+        ->maxDateSpanDays(2);
+    $dateSpanHandler = new \Plinth\DeckCore\Core\Http\ReportPageHandler([
+        'schema' => $dateSpanSchema,
+        'model' => $dateSpanModel,
+        'config' => $dateSpanConfig,
+    ], new \Plinth\DeckCore\Core\Http\ApiEndpointExecutor(function () {
+        return null;
+    }));
+    $dateSpanResponse = $dateSpanHandler->data(new \Plinth\DeckCore\Core\Http\RequestContext(
+        'GET',
+        '/report/data',
+        ['stat_date' => ['2026-12-01', '2026-12-04']]
+    ));
+    $dateSpanBody = $dateSpanResponse->body();
+    $test->same(422, $dateSpanResponse->status(), '超过 maxDateSpanDays 应返回 422');
+    $test->same(
+        'QUERY_RANGE_TOO_LARGE',
+        isset($dateSpanBody['error']['code']) ? $dateSpanBody['error']['code'] : null,
+        '超过 maxDateSpanDays 应返回稳定错误码'
+    );
+    $test->same(0, $dateSpanModel->calls, '日期跨度校验失败时不得执行报表查询');
+
+    // ReportEndpointRunner：dataRowLimit 必须在真实结果返回前切片。
+    $limitedModel = new ReportEngineTestReportModel([], [
+        ['id' => 1],
+        ['id' => 2],
+        ['id' => 3],
+    ]);
+    $limitedRunner = new \Plinth\DeckCore\Core\Report\ReportEndpointRunner([], null, 0, 0, 2);
+    $limitedResult = $limitedRunner->data($limitedModel, []);
+    $test->same(2, count($limitedResult['rows']), 'dataRowLimit 必须真实限制普通返回行数');
+    $test->same([1, 2], array_column($limitedResult['rows'], 'id'), 'dataRowLimit 应按结果顺序稳定切片');
+    $test->same(1, $limitedModel->calls, 'dataRowLimit 不应重复执行报表查询');
+
+    // ReportPageRuntime：实际行数超过 exportRowLimit 时必须拒绝，不能信任客户端计数。
+    $exportLimitModel = new ReportEngineTestReportModel([], [
+        ['id' => 1],
+        ['id' => 2],
+        ['id' => 3],
+    ]);
+    $exportLimitSchema = ['key' => 'report.export_limit', 'filters' => $dateFilters];
+    $exportLimitConfig = \Plinth\DeckCore\Core\Report\ReportConfigBuilder::make('report.export_limit', '导出限额')
+        ->filterSchema($dateFilters)
+        ->exportRowLimit(2);
+    $exportLimitRunner = new \Plinth\DeckCore\Core\Report\ReportEndpointRunner($exportLimitSchema);
+    $exportLimitRuntime = new \Plinth\DeckCore\Core\Report\ReportPageRuntime($exportLimitRunner);
+    $exportLimitError = $test->throwsInstance(function () use (
+        $exportLimitRuntime,
+        $exportLimitModel,
+        $exportLimitSchema,
+        $exportLimitConfig
+    ) {
+        $exportLimitRuntime->export($exportLimitModel, $exportLimitSchema, [
+            'stat_date' => ['2026-12-01', '2026-12-02'],
+            '__fd_export_row_count' => 1,
+        ], $exportLimitConfig);
+    }, \Plinth\DeckCore\Core\Report\ReportExportLimitExceeded::class, '实际导出行数超限必须拒绝');
+    $test->same(2, $exportLimitError->limit(), '导出超限错误应携带服务端 exportRowLimit');
+
+    // ReportPageRuntime：独立 FPM 请求实例必须共享 flock 配额账本（仅商业版含 DataMaskingGovernance 时执行）。
+    if (class_exists('Plinth\\DeckCore\\Core\\Security\\DataMaskingGovernance')) {
+    $quotaLedgerRoot = sys_get_temp_dir()
+        . '/deckcore-report-quota-' . bin2hex(random_bytes(8));
+    $quotaLedgerDirs = [];
+    try {
+        \Plinth\DeckCore\Core\Auth\CurrentSubject::setOverride([
+            'subjectKey' => 'quota-test-user',
+            'userName' => 'quota-test-user',
+            'roleKeys' => ['analyst'],
+            'tenant_id' => 'quota-tenant',
+            'raw' => [],
+        ]);
+        $quotaGovernance = new \Plinth\DeckCore\Core\Security\DataMaskingGovernance([], [
+            'export_limits' => [
+                'max_rows_per_export' => 100,
+                'max_exports_per_day' => 1,
+                'max_rows_per_day' => 100,
+            ],
+        ]);
+        $quotaSchema = ['key' => 'report.export_quota', 'filters' => $dateFilters];
+        $quotaConfig = \Plinth\DeckCore\Core\Report\ReportConfigBuilder::make(
+            'report.export_quota',
+            '导出配额'
+        )->filterSchema($dateFilters);
+        $quotaRunner = new \Plinth\DeckCore\Core\Report\ReportEndpointRunner($quotaSchema);
+        $quotaModel = new ReportEngineTestReportModel([], [['id' => 1]]);
+        $quotaParams = ['stat_date' => ['2026-12-01', '2026-12-02']];
+
+        $quotaLedgerDir = $quotaLedgerRoot . '/requests';
+        $quotaLedgerDirs[] = $quotaLedgerDir;
+        $quotaEvents = [];
+        $firstQuotaRuntime = new \Plinth\DeckCore\Core\Report\ReportPageRuntime($quotaRunner);
+        $firstQuotaRuntime->setMaskingGovernance($quotaGovernance);
+        $firstQuotaRuntime->withQuotaLedgerDir($quotaLedgerDir);
+        $firstQuotaRuntime->withExportQuotaRecorder(function (array $event) use (&$quotaEvents) {
+            $quotaEvents[] = $event;
+        });
+        $firstQuotaExport = $firstQuotaRuntime->export(
+            $quotaModel,
+            $quotaSchema,
+            $quotaParams,
+            $quotaConfig
+        );
+        $test->same('excel', $firstQuotaExport['format'], '当日首次导出应在配额内成功');
+        $test->same(1, count($quotaEvents), '成功导出必须调用一次配额记录器');
+        $test->same(1, $quotaEvents[0]['exports_today'], '配额记录器应收到原子预留后的导出次数');
+        $test->same(1, $quotaEvents[0]['rows_today'], '配额记录器应收到原子预留后的导出行数');
+
+        // 新实例模拟另一个 PHP-FPM 请求，仍必须被同一账本拦截。
+        $secondQuotaRuntime = new \Plinth\DeckCore\Core\Report\ReportPageRuntime($quotaRunner);
+        $secondQuotaRuntime->setMaskingGovernance($quotaGovernance);
+        $secondQuotaRuntime->withQuotaLedgerDir($quotaLedgerDir);
+        $quotaError = $test->throwsInstance(function () use (
+            $secondQuotaRuntime,
+            $quotaModel,
+            $quotaSchema,
+            $quotaParams,
+            $quotaConfig
+        ) {
+            $secondQuotaRuntime->export($quotaModel, $quotaSchema, $quotaParams, $quotaConfig);
+        }, \Plinth\DeckCore\Core\Exception\DeckCoreApiException::class,
+            '独立 ReportPageRuntime 实例共享账本时第二次导出必须拒绝');
+        $test->same(
+            'REPORT_EXPORT_QUOTA_EXCEEDED',
+            $quotaError->errorCode(),
+            '配额拒绝应返回稳定错误码'
+        );
+
+        // 导出文件生成失败时必须回滚预留，后续请求仍可使用该配额。
+        \Plinth\DeckCore\Core\Auth\CurrentSubject::setOverride([
+            'subjectKey' => 'quota-release-user',
+            'userName' => 'quota-release-user',
+            'roleKeys' => ['analyst'],
+            'tenant_id' => 'quota-tenant',
+            'raw' => [],
+        ]);
+        $releaseLedgerDir = $quotaLedgerRoot . '/release';
+        $quotaLedgerDirs[] = $releaseLedgerDir;
+        $failingQuotaRuntime = new \Plinth\DeckCore\Core\Report\ReportPageRuntime(
+            $quotaRunner,
+            function () {
+                throw new \RuntimeException('injected export generation failure');
+            }
+        );
+        $failingQuotaRuntime->setMaskingGovernance($quotaGovernance);
+        $failingQuotaRuntime->withQuotaLedgerDir($releaseLedgerDir);
+        $test->throwsInstance(function () use (
+            $failingQuotaRuntime,
+            $quotaModel,
+            $quotaSchema,
+            $quotaParams,
+            $quotaConfig
+        ) {
+            $failingQuotaRuntime->export($quotaModel, $quotaSchema, $quotaParams, $quotaConfig);
+        }, \RuntimeException::class, '导出生成阶段异常必须向上抛出');
+
+        $recoveryQuotaRuntime = new \Plinth\DeckCore\Core\Report\ReportPageRuntime($quotaRunner);
+        $recoveryQuotaRuntime->setMaskingGovernance($quotaGovernance);
+        $recoveryQuotaRuntime->withQuotaLedgerDir($releaseLedgerDir);
+        $recoveredQuotaExport = $recoveryQuotaRuntime->export(
+            $quotaModel,
+            $quotaSchema,
+            $quotaParams,
+            $quotaConfig
+        );
+        $test->same(
+            'excel',
+            $recoveredQuotaExport['format'],
+            '失败导出释放预留后，下一次导出必须仍可成功'
+        );
+    } finally {
+        \Plinth\DeckCore\Core\Auth\CurrentSubject::clearOverride();
+        foreach ($quotaLedgerDirs as $quotaLedgerDir) {
+            foreach (glob($quotaLedgerDir . '/*') ?: [] as $ledgerFile) {
+                @unlink($ledgerFile);
+            }
+            @rmdir($quotaLedgerDir);
+        }
+        @rmdir($quotaLedgerRoot);
+    }
+
+    // ReportEndpointRunner：汇总数组也必须沿用 hidden/masked 字段治理。
+    $summaryColumns = [
+        ['key' => 'name', 'title' => '名称'],
+        ['key' => 'phone', 'title' => '手机号'],
+        ['key' => 'secret', 'title' => '密钥'],
+    ];
+    $summaryModel = new ReportEngineTestReportModel(
+        $summaryColumns,
+        [['name' => '明细', 'phone' => '13800138000', 'secret' => 'row-secret']],
+        [
+            'sum' => ['name' => '汇总', 'phone' => '13800138000', 'secret' => 'sum-secret'],
+            'totals' => [['name' => '合计', 'phone' => '13900139000', 'secret' => 'totals-secret']],
+            'summary' => ['name' => '摘要', 'phone' => '13700137000', 'secret' => 'summary-secret'],
+        ]
+    );
+    $summaryGovernance = new \Plinth\DeckCore\Core\Security\DataMaskingGovernance([
+        'analyst' => [
+            '*' => \Plinth\DeckCore\Core\Security\DataMaskingGovernance::POLICY_VISIBLE,
+            'phone' => ['policy' => 'masked', 'strategy' => 'phone'],
+            'secret' => \Plinth\DeckCore\Core\Security\DataMaskingGovernance::POLICY_HIDDEN,
+        ],
+    ]);
+    $summaryRunner = new \Plinth\DeckCore\Core\Report\ReportEndpointRunner(['key' => 'report.summary']);
+    $summaryRunner->withMaskingGovernance($summaryGovernance, function () {
+        return ['analyst'];
+    });
+    $summaryResult = $summaryRunner->data($summaryModel, []);
+    $test->trueValue(!array_key_exists('secret', $summaryResult['sum']), 'sum 汇总不得泄露 hidden 字段');
+    $test->same('138****8000', $summaryResult['sum']['phone'], 'sum 汇总必须应用 masked 字段治理');
+    $test->trueValue(
+        !array_key_exists('secret', $summaryResult['totals'][0]),
+        'totals 汇总不得泄露 hidden 字段'
+    );
+    $test->same('139****9000', $summaryResult['totals'][0]['phone'], 'totals 汇总必须应用 masked 字段治理');
+    $test->trueValue(
+        !array_key_exists('secret', $summaryResult['summary']),
+        'summary 汇总不得泄露 hidden 字段'
+    );
+    $test->same('137****7000', $summaryResult['summary']['phone'], 'summary 汇总必须应用 masked 字段治理');
+    }
 
     // ReportQueryCache：内存命中、权限隔离、refresh/bypass、PSR-16、callable 与 TTL。
     $cacheCalls = 0;

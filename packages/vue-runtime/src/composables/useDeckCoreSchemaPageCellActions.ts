@@ -114,6 +114,32 @@ export function useDeckCoreSchemaPageCellActions(
     return lower !== 'ok' && lower !== 'success' && trimmed !== '成功'
   }
 
+  function actionConfirmConfig(action: FlowDeskAction) {
+    return (action as FlowDeskAction & { confirm?: FlowDeskAction['confirm'] | false }).confirm
+  }
+
+  function isDangerousAction(action: FlowDeskAction) {
+    const extendedAction = action as FlowDeskAction & {
+      danger?: boolean
+      dangerous?: boolean
+      variant?: string
+    }
+    return action.style === 'danger'
+      || extendedAction.variant === 'danger'
+      || extendedAction.danger === true
+      || extendedAction.dangerous === true
+  }
+
+  function selectedRowCount(values: Record<string, unknown>) {
+    if (Array.isArray(values.selected_ids)) {
+      return values.selected_ids.length
+    }
+    if (Array.isArray(values.__fd_selected_rows)) {
+      return values.__fd_selected_rows.length
+    }
+    return 0
+  }
+
   /**
    * Presents optional server-owned action details as escaped plain text.
    * Closing the result dialog is not an action failure and must not trigger a retry path.
@@ -155,15 +181,42 @@ export function useDeckCoreSchemaPageCellActions(
     return actionResponse
   }
 
-  /** 普通动作按声明确认；列内编辑始终展示纯文本 JSON 差异，取消时不产生写入。 */
-  async function confirmModuleAction(action: FlowDeskAction, changePreview?: string) {
-    if (!action.confirm && !changePreview) {
+  /**
+   * 普通动作按声明确认；批量与危险动作缺省时必须二次确认；
+   * 列内编辑始终展示纯文本 JSON 差异。
+   */
+  async function confirmModuleAction(
+    action: FlowDeskAction,
+    changePreview?: string,
+    values: Record<string, unknown> = {}
+  ) {
+    const confirmation = actionConfirmConfig(action)
+    const declaredConfirmation = confirmation && typeof confirmation === 'object'
+      ? confirmation
+      : undefined
+    const hasDeclaredConfirmation = Boolean(declaredConfirmation)
+    const needsDefaultConfirmation = confirmation !== false
+      && !hasDeclaredConfirmation
+      && (action.requiresSelection === true || isDangerousAction(action))
+    if (confirmation === false && !changePreview) {
       return true
     }
-    const message = changePreview || action.confirm?.message || '确定要执行此操作吗？'
-    return flowDeskConfirm(message, action.confirm?.title || '确认保存改动', {
-      icon: action.style === 'danger' ? 'warning' : 'question',
-      confirmButtonText: '确认'
+    if (!hasDeclaredConfirmation && !changePreview && !needsDefaultConfirmation) {
+      return true
+    }
+    const count = selectedRowCount(values)
+    const defaultMessage = count > 0
+      ? `确定要对已选 ${count} 条记录执行「${action.label}」吗？`
+      : `确定要执行「${action.label}」吗？`
+    const message = changePreview
+      || declaredConfirmation?.message
+      || defaultMessage
+    const title = declaredConfirmation
+      ? declaredConfirmation.title
+      : (action.requiresSelection ? '批量操作确认' : '危险操作确认')
+    return flowDeskConfirm(message, title, {
+      icon: isDangerousAction(action) ? 'warning' : 'question',
+      confirmButtonText: '确认执行'
     })
   }
 
@@ -280,7 +333,7 @@ export function useDeckCoreSchemaPageCellActions(
 
   async function executeModuleAction(action: FlowDeskAction, values: Record<string, unknown>) {
     const isSandbox = options.playgroundMode?.() === true
-    if (!action.api || ((!action.previewApi || isSandbox) && !(await confirmModuleAction(action)))) {
+    if (!action.api || ((!action.previewApi || isSandbox) && !(await confirmModuleAction(action, undefined, values)))) {
       return
     }
     const requestKey = directActionRequestKey(action, values)

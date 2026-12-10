@@ -17,7 +17,7 @@ export interface StructuredRowsHostContext {
   mode: () => 'edit' | 'detail'
   visibleFields: (fields: FlowDeskField[]) => FlowDeskField[]
   configValues: Record<string, Record<string, unknown>>
-  modes: Record<string, 'card' | 'table' | 'csv'>
+  modes: Record<string, 'card' | 'table' | 'csv' | 'json'>
   csvTexts: Record<string, string>
   csvBaseRows: Record<string, RowRecord[]>
   hydratedFields: Record<string, boolean>

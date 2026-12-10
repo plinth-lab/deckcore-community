@@ -3,7 +3,7 @@
  * Global Cmd/Ctrl+K command palette, inline workspace snapshot saver/deleter,
  * and '?' keyboard shortcut cheat-sheet dialog.
  */
-import { computed, nextTick, onBeforeUnmount, shallowRef, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, shallowRef, useId, watch } from 'vue'
 import {
   Command,
   CornerDownLeft,
@@ -68,6 +68,7 @@ const activeIndex = shallowRef(0)
 const searchInputRef = shallowRef<HTMLInputElement | null>(null)
 const listRef = shallowRef<HTMLElement | null>(null)
 const savingWorkspace = shallowRef(false)
+const commandResultListId = `fd-cmd-list-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`
 const workspaceNameDraft = shallowRef('')
 const workspaceInputRef = shallowRef<{ focus?: () => void } | null>(null)
 const recordingShortcut = shallowRef(false)
@@ -215,6 +216,17 @@ const groupedSections = computed(() => {
 const displayedItems = computed(() =>
   groupedSections.value.flatMap((section) => section.entries.map((entry) => entry.item))
 )
+
+function commandOptionDomId(flatIndex: number): string {
+  return `${commandResultListId}-option-${flatIndex}`
+}
+
+const activeCommandOptionId = computed(() => {
+  if (props.mode !== 'commands' || savingWorkspace.value || displayedItems.value.length === 0) {
+    return undefined
+  }
+  return commandOptionDomId(activeIndex.value)
+})
 
 watch(
   () => props.visible,
@@ -377,6 +389,8 @@ function groupIcon(group: CommandPaletteGroup) {
             class="fd-cmd__input"
             placeholder="搜索菜单（拼音首字母）、最近标签或快捷动作..."
             aria-label="全局命令搜索"
+            :aria-controls="commandResultListId"
+            :aria-activedescendant="activeCommandOptionId"
             data-fd-cmd-input
             @keydown="handleKeydown"
           >
@@ -456,9 +470,11 @@ function groupIcon(group: CommandPaletteGroup) {
 
     <div
       v-else-if="mode === 'commands'"
+      :id="commandResultListId"
       ref="listRef"
       class="fd-cmd__list"
       role="listbox"
+      aria-label="命令搜索结果"
       data-fd-cmd-list
     >
       <template v-if="groupedSections.length > 0">
@@ -466,9 +482,11 @@ function groupIcon(group: CommandPaletteGroup) {
           <div class="fd-cmd__section-title">{{ section.label }}</div>
           <button
             v-for="entry in section.entries"
+            :id="commandOptionDomId(entry.flatIndex)"
             :key="entry.item.id"
             type="button"
             role="option"
+            tabindex="-1"
             class="fd-cmd__item"
             :class="{ 'is-active': entry.flatIndex === activeIndex }"
             :aria-selected="entry.flatIndex === activeIndex"

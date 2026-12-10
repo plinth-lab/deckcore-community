@@ -15,11 +15,16 @@ use Plinth\DeckCore\Core\FieldConfig\ExtensionFieldProposalStoreInterface;
  * - 预览阶段绝不生成真实 ID（如 mother_id / app_id），占位展示为 `<批准后自动生成>`；
  * - 批准执行阶段按序执行 Step 1 -> Step N，自动将后续步骤字段中的 `{{$step1.mother_id}}`
  *   替换为前序步骤真实返回的 ID，并在任一步失败时立即中止且如实返回已完成与失败步骤。
+ * - 异步批准先原子抢占 `approving` 过渡态，避免并发请求重复执行有副作用的步骤。
  */
 class AiActionPlanRunner
 {
     const MODE_INLINE = 'inline';
     const MODE_ASYNC = 'async';
+    const STATUS_PENDING = 'pending_approval';
+    const STATUS_APPROVING = 'approving';
+    const STATUS_APPROVED = 'approved';
+    const STATUS_FAILED = 'failed';
 
     /** @var string */
     private $approvalMode;
@@ -154,7 +159,7 @@ class AiActionPlanRunner
         if ($this->approvalMode !== self::MODE_ASYNC || $this->store === null) {
             throw new \RuntimeException('当前为 inline 零表模式，无需提交异步审批单，请直接走确认执行');
         }
-        $preview = $this->dryRun($plan);
+        $preview = $this->dryRun($plan, $meta);
         if (empty($preview['valid'])) {
             return ['created' => false, 'preview' => $preview];
         }
@@ -162,7 +167,7 @@ class AiActionPlanRunner
         $now = gmdate('c');
         $record = [
             'id' => $id,
-            'status' => 'pending_approval',
+            'status' => self::STATUS_PENDING,
             'approval_mode' => self::MODE_ASYNC,
             'summary' => $preview['summary'],
             'steps' => $preview['steps'],
@@ -187,7 +192,7 @@ class AiActionPlanRunner
     public function execute(array $plan, array $approverContext)
     {
         $this->assertHumanApprover($approverContext);
-        $preview = $this->dryRun($plan);
+        $preview = $this->dryRun($plan, $approverContext);
         if (empty($preview['valid'])) {
             return ['ok' => false, 'error' => '执行计划校验未通过', 'preview' => $preview];
         }
@@ -199,7 +204,36 @@ class AiActionPlanRunner
             $stepId = $step['step_id'];
             $action = $step['action'];
             $resolvedFields = $this->resolvePlaceholders($step['fields'], $outputsByStep);
-            $execRes = call_user_func($this->handlers[$action]['execute'], $resolvedFields, $approverContext);
+            try {
+                $execRes = call_user_func(
+                    $this->handlers[$action]['execute'],
+                    $resolvedFields,
+                    $approverContext
+                );
+            } catch (\Throwable $exception) {
+                $errorMessage = trim($exception->getMessage());
+                if ($errorMessage === '') {
+                    $errorMessage = get_class($exception);
+                }
+                $results[] = [
+                    'step_id' => $stepId,
+                    'action' => $action,
+                    'title' => $step['title'],
+                    'status' => 'failed',
+                    'error' => $errorMessage,
+                ];
+                // A later step may fail after earlier side effects have committed. Return the
+                // partial execution truthfully so callers and terminal approval records never
+                // report a clean rollback that did not happen.
+                return [
+                    'ok' => false,
+                    'completed_steps' => count($outputsByStep),
+                    'results' => $results,
+                    'outputs' => $outputsByStep,
+                    'failed_step' => $stepId,
+                    'error' => $errorMessage,
+                ];
+            }
 
             if (empty($execRes['ok'])) {
                 $results[] = [
@@ -250,21 +284,315 @@ class AiActionPlanRunner
         if ($this->store === null) {
             throw new \RuntimeException('proposal store not configured');
         }
+        $actor = trim((string) $approverContext['actor']);
+
+        $approve = function () use ($planId, $approverContext, $actor) {
+            $claimedAt = gmdate('c');
+            $record = $this->claimPendingPlan($planId, [
+                'status' => self::STATUS_APPROVING,
+                'approving_by' => $actor,
+                'approving_at' => $claimedAt,
+                'updated_at' => $claimedAt,
+            ]);
+
+            try {
+                $exec = $this->execute(
+                    ['summary' => $record['summary'], 'steps' => $record['steps']],
+                    $approverContext
+                );
+            } catch (\Throwable $exception) {
+                $failedAt = gmdate('c');
+                $failedRecord = $this->transitionFromApproving($planId, [
+                    'status' => self::STATUS_FAILED,
+                    'failed_by' => $actor,
+                    'failed_at' => $failedAt,
+                    'updated_at' => $failedAt,
+                    'execution_result' => [
+                        'ok' => false,
+                        'error' => $exception->getMessage(),
+                    ],
+                ]);
+                if ($failedRecord === null) {
+                    throw new \RuntimeException(
+                        '执行失败且审批单已不处于 approving 状态，拒绝覆盖终态: '
+                        . $exception->getMessage(),
+                        0,
+                        $exception
+                    );
+                }
+                throw $exception;
+            }
+
+            $finishedAt = gmdate('c');
+            $status = !empty($exec['ok']) ? self::STATUS_APPROVED : self::STATUS_FAILED;
+            $record = $this->transitionFromApproving($planId, [
+                'status' => $status,
+                'approved_by' => $actor,
+                'approved_at' => $finishedAt,
+                'updated_at' => $finishedAt,
+                'execution_result' => $exec,
+            ]);
+            if ($record === null) {
+                throw new \RuntimeException(
+                    '审批单已脱离 approving 状态，拒绝覆盖其他 worker 写入的终态'
+                );
+            }
+            return array_merge($exec, ['proposal' => $record]);
+        };
+
+        if ($this->hasStoreLevelApprovalClaim()) {
+            return $approve();
+        }
+        return $this->withApprovalLock($planId, $approve);
+    }
+
+    /**
+     * Claim pending -> approving through the shared store when it can provide CAS semantics.
+     *
+     * @param string $planId
+     * @param array<string, mixed> $patch
+     * @return array<string, mixed>
+     */
+    private function claimPendingPlan($planId, array $patch)
+    {
+        if ($this->storeHasClaimPending()) {
+            $claimed = call_user_func([$this->store, 'claimPending'], (string) $planId, $patch);
+            if ($claimed === false || $claimed === null) {
+                $latest = $this->store->get($planId);
+                $status = $latest && isset($latest['status']) ? (string) $latest['status'] : 'missing';
+                throw new \RuntimeException('审批单状态不可批准: ' . $status);
+            }
+            $record = $this->store->get($planId);
+            if (!$record) {
+                if (is_array($claimed)) {
+                    return $claimed;
+                }
+                throw new \InvalidArgumentException('审批单不存在: ' . $planId);
+            }
+            return is_array($claimed) ? array_merge($record, $claimed) : $record;
+        }
+
+        $pdo = $this->storePdo();
+        if ($pdo !== null) {
+            $table = $this->storeTableName();
+            if ($table === '') {
+                throw new \RuntimeException(
+                    'PDO 提案存储必须提供 claimPending() 或 tableName()，'
+                    . '禁止在多节点环境退化为 flock'
+                );
+            }
+            $assignments = [];
+            $params = [];
+            foreach ($patch as $field => $value) {
+                $identifier = $this->safeIdentifier($field);
+                if ($identifier === '') {
+                    throw new \RuntimeException('审批 CAS patch 包含非法字段: ' . $field);
+                }
+                $assignments[] = $identifier . ' = ?';
+                $params[] = $value;
+            }
+            $params[] = (string) $planId;
+            $params[] = self::STATUS_PENDING;
+            $sql = 'UPDATE ' . $table . ' SET ' . implode(', ', $assignments)
+                . ' WHERE id = ? AND status = ?';
+            $statement = $pdo->prepare($sql);
+            $statement->execute($params);
+            if ($statement->rowCount() !== 1) {
+                $record = $this->store->get($planId);
+                if (!$record) {
+                    throw new \InvalidArgumentException('审批单不存在: ' . $planId);
+                }
+                throw new \RuntimeException(
+                    '审批单状态不可批准: '
+                    . (isset($record['status']) ? (string) $record['status'] : 'unknown')
+                );
+            }
+            $record = $this->store->get($planId);
+            if (!$record) {
+                throw new \RuntimeException('审批单 CAS 成功后无法读取记录: ' . $planId);
+            }
+            return $record;
+        }
+
         $record = $this->store->get($planId);
         if (!$record) {
             throw new \InvalidArgumentException('审批单不存在: ' . $planId);
         }
-        if ((string) $record['status'] !== 'pending_approval') {
+        if ((string) $record['status'] !== self::STATUS_PENDING) {
             throw new \RuntimeException('审批单状态不可批准: ' . $record['status']);
         }
-        $exec = $this->execute(['summary' => $record['summary'], 'steps' => $record['steps']], $approverContext);
-        $record['status'] = !empty($exec['ok']) ? 'approved' : 'failed';
-        $record['approved_by'] = trim((string) $approverContext['actor']);
-        $record['approved_at'] = gmdate('c');
-        $record['updated_at'] = $record['approved_at'];
-        $record['execution_result'] = $exec;
+        $record = array_merge($record, $patch);
         $this->store->put($record);
-        return array_merge($exec, ['proposal' => $record]);
+        return $record;
+    }
+
+    /**
+     * Check the expected approving state immediately before a terminal write.
+     *
+     * @param string $planId
+     * @param array<string, mixed> $patch
+     * @return array<string, mixed>|null
+     */
+    private function transitionFromApproving($planId, array $patch)
+    {
+        $latest = $this->store->get($planId);
+        if (!$latest || (string) $latest['status'] !== self::STATUS_APPROVING) {
+            return null;
+        }
+        $record = array_merge($latest, $patch);
+        $this->store->put($record);
+        return $record;
+    }
+
+    /** @return bool */
+    private function hasStoreLevelApprovalClaim()
+    {
+        if ($this->storeHasClaimPending()) {
+            return true;
+        }
+        return $this->storePdo() !== null;
+    }
+
+    /** @return bool */
+    private function storeHasClaimPending()
+    {
+        return $this->store !== null
+            && method_exists($this->store, 'claimPending')
+            && is_callable([$this->store, 'claimPending']);
+    }
+
+    /** @return \PDO|null */
+    private function storePdo()
+    {
+        return $this->resolvePdo($this->store);
+    }
+
+    /**
+     * Resolve an explicitly exposed PDO connection without reflection into private state.
+     *
+     * @param mixed $candidate
+     * @param int $depth
+     * @return \PDO|null
+     */
+    private function resolvePdo($candidate, $depth = 0)
+    {
+        if ($candidate instanceof \PDO) {
+            return $candidate;
+        }
+        if (!is_object($candidate) || $depth > 2) {
+            return null;
+        }
+        foreach (['getPdo', 'pdo', 'getConnection', 'connection'] as $method) {
+            if (!method_exists($candidate, $method) || !is_callable([$candidate, $method])) {
+                continue;
+            }
+            try {
+                $resolved = call_user_func([$candidate, $method]);
+            } catch (\Throwable $exception) {
+                continue;
+            }
+            if ($resolved instanceof \PDO) {
+                return $resolved;
+            }
+            $nested = $this->resolvePdo($resolved, $depth + 1);
+            if ($nested !== null) {
+                return $nested;
+            }
+        }
+        try {
+            $reflection = new \ReflectionObject($candidate);
+            foreach ($reflection->getProperties() as $property) {
+                if ($property->isStatic()) {
+                    continue;
+                }
+                if (PHP_VERSION_ID < 80100) {
+                    $property->setAccessible(true);
+                }
+                try {
+                    $value = $property->getValue($candidate);
+                } catch (\Throwable $exception) {
+                    continue;
+                }
+                if ($value instanceof \PDO) {
+                    return $value;
+                }
+                $nested = $this->resolvePdo($value, $depth + 1);
+                if ($nested !== null) {
+                    return $nested;
+                }
+            }
+        } catch (\ReflectionException $exception) {
+            return null;
+        }
+        return null;
+    }
+
+    /** @return string */
+    private function storeTableName()
+    {
+        foreach (['proposalTableName', 'getProposalTableName', 'tableName', 'getTableName'] as $method) {
+            if (method_exists($this->store, $method) && is_callable([$this->store, $method])) {
+                $table = $this->safeIdentifier(call_user_func([$this->store, $method]));
+                if ($table !== '') {
+                    return $table;
+                }
+            }
+        }
+        foreach (['proposalTable', 'tableName', 'table'] as $property) {
+            if (!property_exists($this->store, $property)) {
+                continue;
+            }
+            try {
+                $reflection = new \ReflectionProperty($this->store, $property);
+                if (PHP_VERSION_ID < 80100) {
+                    $reflection->setAccessible(true);
+                }
+                $table = $this->safeIdentifier($reflection->getValue($this->store));
+                if ($table !== '') {
+                    return $table;
+                }
+            } catch (\ReflectionException $exception) {
+                continue;
+            }
+        }
+        return '';
+    }
+
+    /**
+     * @param mixed $value
+     * @return string
+     */
+    private function safeIdentifier($value)
+    {
+        $identifier = trim((string) $value);
+        return preg_match('/^[A-Za-z_][A-Za-z0-9_]*$/', $identifier) ? $identifier : '';
+    }
+
+    /**
+     * Serialize the pending -> approving claim for stores that only expose get/put.
+     *
+     * @param string $planId
+     * @param callable $callback
+     * @return mixed
+     */
+    private function withApprovalLock($planId, callable $callback)
+    {
+        $lockPath = rtrim(sys_get_temp_dir(), DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR
+            . 'deckcore-ai-plan-approval-' . hash('sha256', (string) $planId) . '.lock';
+        $handle = @fopen($lockPath, 'c');
+        if ($handle === false) {
+            throw new \RuntimeException('无法建立审批互斥锁');
+        }
+        if (!@flock($handle, LOCK_EX | LOCK_NB)) {
+            fclose($handle);
+            throw new \RuntimeException('审批计划正在处理中，请勿重复提交');
+        }
+        try {
+            return call_user_func($callback);
+        } finally {
+            @flock($handle, LOCK_UN);
+            fclose($handle);
+        }
     }
 
     /**
